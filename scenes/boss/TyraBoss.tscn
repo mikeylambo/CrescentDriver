@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/boss/BossTyra.gd" id="1_tyr"]
+
+[node name="TyraBoss" type="Node3D"]
+script = ExtResource("1_tyr")

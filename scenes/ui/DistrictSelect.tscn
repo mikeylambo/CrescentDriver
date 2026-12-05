@@ -1,0 +1,63 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/DistrictSelect.gd" id="1_sel"]
+
+[node name="DistrictSelect" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_sel")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.06, 0.11, 0.20, 1)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="VBox" type="VBoxContainer" parent="Center"]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Heading" type="Label" parent="Center/VBox"]
+layout_mode = 2
+text = "MERIDIAN DISTRICTS — SELECT SIBLING"
+horizontal_alignment = 1
+
+[node name="SunlineBtn" type="Button" parent="Center/VBox"]
+layout_mode = 2
+text = "01 · Sunline Skyway (Kanon · Electric Blue)"
+
+[node name="PendulumBtn" type="Button" parent="Center/VBox"]
+layout_mode = 2
+text = "02 · Pendulum Works (Zippora · Amber Gold)"
+
+[node name="CanopyBtn" type="Button" parent="Center/VBox"]
+layout_mode = 2
+text = "03 · Canopy Terraces (Hector · Vivid Emerald)"
+
+[node name="KeystoneBtn" type="Button" parent="Center/VBox"]
+layout_mode = 2
+text = "04 · Keystone Heights (Tyra · Royal Violet)"
+
+[node name="FinaleBtn" type="Button" parent="Center/VBox"]
+layout_mode = 2
+text = "05 · The Skylight Engine (Reconcile all 4 Siblings)"
+
+[node name="UnlockBtn" type="Button" parent="Center/VBox"]
+layout_mode = 2
+text = "Lab Mode: Unlock All Sibling Rules & Finale"
+
+[node name="BackBtn" type="Button" parent="Center/VBox"]
+layout_mode = 2
+text = "Back to Title"

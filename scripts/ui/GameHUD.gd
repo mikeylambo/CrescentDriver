@@ -12,8 +12,11 @@ extends CanvasLayer
 
 func _ready() -> void:
 	var gs := get_node_or_null("/root/GameState")
-	if gs != null and gs.has_signal("mode_changed"):
-		gs.mode_changed.connect(_on_mode_changed)
+	if gs != null:
+		if gs.has_signal("mode_changed"):
+			gs.mode_changed.connect(_on_mode_changed)
+		if gs.has_signal("rule_changed"):
+			gs.rule_changed.connect(_on_rule_changed)
 
 func bind_player(player: Node) -> void:
 	if player == null:
@@ -59,6 +62,10 @@ func _on_boosts(count: int) -> void:
 func _on_mode_changed(new_mode: String) -> void:
 	if mode_label:
 		mode_label.text = "%s MODE · Ready (Hold RT + RS or Left-Drag to Draw)" % new_mode.to_upper()
+
+func _on_rule_changed(new_rule: String) -> void:
+	if mode_label:
+		mode_label.text = "ACTIVE RULE · %s (D-Pad / 1–2 to cycle)" % new_rule.to_upper()
 
 func _on_cast_rejected(reason: String) -> void:
 	if mode_label and reason == "insufficient_energy":

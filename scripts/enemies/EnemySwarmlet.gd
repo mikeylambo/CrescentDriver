@@ -1,0 +1,39 @@
+extends "res://scripts/enemies/EnemyBase.gd"
+
+## Swarmlet: Tiny agile aerial drone attacking in tight clusters (ideal for Pulse Ring / Split).
+
+var dive_speed: float = 2.6
+var _clock: float = 0.0
+
+func _init() -> void:
+	max_hp = 35
+	hp = 35
+	hit_radius = 0.24
+	is_aerial = true
+	contact_damage = 8
+
+func _build_mesh() -> void:
+	var mi := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	pm.size = Vector3(0.32, 0.24, 0.24)
+	mi.mesh = pm
+	mi.material_override = HeroRigScript.make_toon_mat(Color(0.95, 0.30, 0.35), Color(1.0, 0.62, 0.15), 0.7)
+	add_child(mi)
+
+func _physics_process(delta: float) -> void:
+	_clock += delta
+	stagger_timer = maxf(0.0, stagger_timer - delta)
+	knockback_vx *= exp(-delta * 7.0)
+	var p := _find_player()
+	if p != null and stagger_timer <= 0.0:
+		var target := Vector2(p.global_position.x, p.global_position.y + 0.55)
+		var pos2 := Vector2(global_position.x, global_position.y)
+		var to_p := target - pos2
+		var d := to_p.length()
+		if d > 0.25:
+			var vel2 := to_p.normalized() * dive_speed + Vector2(knockback_vx, sin(_clock * 6.0) * 0.6)
+			global_position.x += vel2.x * delta
+			global_position.y += vel2.y * delta
+		if d < hit_radius + 0.28:
+			p.receive_hit("melee", contact_damage, self)
+	global_position.z = 0.0

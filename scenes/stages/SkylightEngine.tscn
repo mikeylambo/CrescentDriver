@@ -1,0 +1,73 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/stages/SkylightEngineController.gd" id="1_sky"]
+[ext_resource type="PackedScene" path="res://scenes/player/CrescentPlayer.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scripts/visual/HeroRigSetup.gd" id="3_rig"]
+[ext_resource type="PackedScene" path="res://scenes/ui/GameHUD.tscn" id="4_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/VictoryOverlay.tscn" id="5_victory"]
+[ext_resource type="Shader" path="res://scripts/visual/ToonShader.gdshader" id="6_toon"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat_fin"]
+sky_top_color = Color(0.04, 0.07, 0.15, 1)
+sky_horizon_color = Color(0.11, 0.17, 0.30, 1)
+ground_bottom_color = Color(0.03, 0.05, 0.10, 1)
+ground_horizon_color = Color(0.11, 0.17, 0.30, 1)
+
+[sub_resource type="Sky" id="Sky_fin"]
+sky_material = SubResource("SkyMat_fin")
+
+[sub_resource type="Environment" id="Env_fin"]
+background_mode = 2
+sky = SubResource("Sky_fin")
+ambient_light_source = 3
+glow_enabled = true
+glow_bloom = 0.22
+glow_hdr_threshold = 1.0
+
+[sub_resource type="ShaderMaterial" id="Mat_dome"]
+shader = ExtResource("6_toon")
+shader_parameter/albedo_color = Color(0.95, 0.96, 0.99, 1)
+shader_parameter/shadow_tint = Color(0.42, 0.54, 0.78, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape_deck"]
+size = Vector3(16, 0.6, 2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_deck"]
+size = Vector3(16, 0.6, 1.8)
+
+[node name="SkylightEngine" type="Node3D"]
+script = ExtResource("1_sky")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_fin")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 8, 6)
+light_color = Color(1, 0.96, 0.86, 1)
+light_energy = 1.35
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 15.5)
+fov = 26.0
+
+[node name="DomeDeck" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="DomeDeck"]
+shape = SubResource("BoxShape_deck")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="DomeDeck"]
+mesh = SubResource("BoxMesh_deck")
+surface_material_override/0 = SubResource("Mat_dome")
+
+[node name="CrescentPlayer" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0.3, 0)
+
+[node name="HeroRig" type="Node3D" parent="CrescentPlayer/VisualRoot"]
+script = ExtResource("3_rig")
+
+[node name="GameHUD" parent="." instance=ExtResource("4_hud")]
+
+[node name="VictoryOverlay" parent="." instance=ExtResource("5_victory")]
+visible = false
