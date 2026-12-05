@@ -451,10 +451,10 @@ All physics run on a **60 Hz fixed timestep** (`_physics_process`), calibrated d
 ## 23. Visual Direction
 
 ### Visual Thesis
-Sunlit, optimistic Japanese retro-futurism (*Mega Man 11* × *Hi-Fi Rush*): crisp architectural curves, bold color-psychology palettes per district, clean anime cel-shading, and luminous cyan/gold geometric energy constructs that pop effortlessly against airy skies.
+Crisp, high-contrast **twilight retro-futurism**: deep slate-indigo and twilight architectural backdrops that stay clean, low-noise, and atmospheric so **luminous foreground kinetic energy** (cyan/gold drawn constructs, Radial Bursts, Parries) and **pearl-white / bold color-psychology character silhouettes** dominate every frame—culminating in dawn breaking at **The Skylight Engine**.
 
 ### Value Contrast Law
-Background skies and distant cityscapes sit **light-to-mid value**; gameplay platforms have crisp high-contrast top edges; Crescent's dark charcoal bodysuit + pearl-white armor + rim-lighting always read clearly at gameplay scale.
+Background skies and distant cityscapes sit **deep-to-mid cool slate/twilight** (`#0D172B → #1C304F`) with soft low-frequency silhouettes; gameplay platforms have crisp lit top edges; Crescent's pearl-white armor, crimson crest, rim-lit bodysuit, and glowing cyan/gold energy constructs are always the brightest, highest-contrast elements on screen.
 
 ### Rendering Recipe (Godot 4)
 - **Toon Shader:** 2-band stepped cel-shading (`StandardMaterial3D` or custom `Spatial` toon shader) with subtle view-dependent rim light (tinted to district sky light).
