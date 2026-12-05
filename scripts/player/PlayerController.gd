@@ -10,6 +10,7 @@ const KineticConstructScript = preload("res://scripts/combat/KineticConstruct.gd
 
 signal cast_executed(shape_data: Dictionary, is_fresh: bool)
 signal cast_rejected(reason: String)
+signal guard_blocked
 signal parry_landed(pos: Vector3)
 signal boost_started(dir: Vector2)
 signal integrity_changed(hp: int)
@@ -168,6 +169,12 @@ func start_boost(input_dir: Vector2, on_ground: bool) -> bool:
 	_set_anim("Shield_Dash_RM" if ring_shield_timer > 0.0 else "Flying_Forward_Super")
 	return true
 
+func apply_external_knockback(vx: float, vy: float, duration: float = 0.22) -> void:
+	carry_vx = vx
+	carry_timer = maxf(carry_timer, duration)
+	velocity.x = vx
+	velocity.y = vy
+
 func on_aerial_boost_refresh() -> void:
 	air_boosts = CombatResolverScript.apply_air_boost_refresh(air_boosts, cfg.air_boost_max)
 	air_boosts_changed.emit(air_boosts)
@@ -257,6 +264,7 @@ func receive_hit(hit_kind: String, damage: int, attacker: Node = null) -> Dictio
 			attacker.on_parried(global_position if is_inside_tree() else position)
 	elif outcome == "guard_block":
 		regen_lock_timer = cfg.guard_regen_lock
+		guard_blocked.emit()
 	elif outcome == "guard_break" or outcome == "damage":
 		if outcome == "guard_break":
 			regen_lock_timer = 1.0
@@ -380,8 +388,14 @@ func _physics_process(delta: float) -> void:
 		if dash_timer <= 0.0 and air_boosts != cfg.air_boost_max:
 			air_boosts = cfg.air_boost_max
 			air_boosts_changed.emit(air_boosts)
-		var col := get_last_slide_collision()
-		update_safe_ledge(col.get_collider() if col != null else null)
+		var floor_col: Object = null
+		for i in range(get_slide_collision_count()):
+			var sc := get_slide_collision(i)
+			if sc != null and sc.get_normal().y > 0.5:
+				floor_col = sc.get_collider()
+				break
+		if floor_col != null:
+			update_safe_ledge(floor_col)
 	else:
 		coyote_timer = maxf(0.0, coyote_timer - delta)
 

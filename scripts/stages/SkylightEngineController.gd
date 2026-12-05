@@ -67,6 +67,9 @@ func _build_skylight_rings() -> void:
 func _on_player_cast(shape_data: Dictionary, is_fresh: bool) -> void:
 	if dawn_broken:
 		return
+	var stype: String = str(shape_data.get("type", "none"))
+	if stype == "arch" or stype == "none":
+		return
 	var is_raw: bool = bool(shape_data.get("is_raw", false))
 	var cost: int = int(shape_data.get("cost", 0))
 	if is_fresh and (is_raw or cost >= 16):
@@ -109,6 +112,8 @@ func _trigger_dawn() -> void:
 		hud.hide_boss()
 	var vic := victory_overlay if victory_overlay != null else get_node_or_null("VictoryOverlay")
 	if vic != null:
+		if vic.has_method("configure"):
+			vic.configure("THE SKYLIGHT ENGINE STABILIZED", "DAWN BREAKS OVER MERIDIAN · ALL FOUR SIBLINGS RECONCILED", "res://scenes/stages/SkylightEngine.tscn")
 		vic.visible = true
 		if vic.has_method("focus_default"):
 			vic.focus_default()
@@ -117,6 +122,13 @@ func _trigger_dawn() -> void:
 func _on_player_defeated() -> void:
 	rings_stabilized = 0
 	dawn_broken = false
+	_hazard_timer = 1.8
+	if is_inside_tree():
+		for node in get_tree().get_nodes_in_group("transient_entities"):
+			if is_instance_valid(node):
+				node.queue_free()
+	if hud != null:
+		hud.show_boss("THE SKYLIGHT ENGINE — STABILIZE 4 RINGS (RAW / FRESH INK)", 4, 4)
 	if player != null and player.has_method("reset_for_sector"):
 		player.reset_for_sector(Vector3(-4.5, 0.3, 0.0))
 

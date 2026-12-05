@@ -76,6 +76,14 @@ func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radia
 		return true
 	return false
 
+func get_adapted_interval() -> float:
+	var base := 1.15 if phase == 2 else 1.85
+	if phase == 2 and adaptation == "shorter_openings":
+		return base * 0.78
+	if phase == 2 and adaptation == "delayed_feint":
+		return base * 1.15
+	return base
+
 func _physics_process(delta: float) -> void:
 	if stagger_timer > 0.0:
 		stagger_timer = maxf(0.0, stagger_timer - delta)
@@ -96,8 +104,9 @@ func _physics_process(delta: float) -> void:
 	_pending_echoes = keep
 
 	var spd := 2.4 if phase == 2 else 1.5
+	var y_amp := 1.9 if (phase == 2 and adaptation == "aerial_sweep") else 1.1
 	global_position.x = home_pos.x + sin(_clock * spd) * 3.0
-	global_position.y = home_pos.y + absf(sin(_clock * (spd * 1.4))) * 1.1
+	global_position.y = home_pos.y + absf(sin(_clock * (spd * 1.4))) * y_amp
 	global_position.z = 0.0
 
 	var p := _find_player()
@@ -109,5 +118,6 @@ func _physics_process(delta: float) -> void:
 		if _attack_timer <= 0.0:
 			var d := Vector2(p.global_position.x - global_position.x, (p.global_position.y + 0.46) - global_position.y).normalized()
 			_fire_projectile(d, 3.0, 12, Color(1.0, 0.62, 0.0))
-			_pending_echoes.append({"t": 0.75, "dir": d})
-			_attack_timer = 1.15 if phase == 2 else 1.85
+			var echo_delay := 1.15 if (phase == 2 and adaptation == "delayed_feint") else 0.75
+			_pending_echoes.append({"t": echo_delay, "dir": d})
+			_attack_timer = get_adapted_interval()

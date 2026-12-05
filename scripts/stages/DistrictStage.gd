@@ -41,7 +41,12 @@ func _ready() -> void:
 		if player.has_signal("cast_executed"):
 			player.cast_executed.connect(func(shape: Dictionary, _f: bool): _pattern_tracker.record_cast(str(shape.get("type", "line")), int(shape.get("cost", 12))))
 		if player.has_signal("boost_started"):
-			player.boost_started.connect(func(_d: Vector2): _pattern_tracker.record_air_boost())
+			player.boost_started.connect(func(_d: Vector2):
+				if not player.is_on_floor():
+					_pattern_tracker.record_air_boost()
+			)
+		if player.has_signal("guard_blocked"):
+			player.guard_blocked.connect(func(): _pattern_tracker.record_guard_block())
 	if victory_overlay != null:
 		victory_overlay.visible = false
 	load_sector(0)
@@ -121,6 +126,7 @@ func _spawn_sector_content() -> void:
 			_spawn_enemy(GliderScript, Vector3(0.0, 2.6, 0.0))
 			_spawn_enemy(SwarmletScript if district_id == "pendulum" else (TetherScript if district_id == "canopy" else DrafterScript), Vector3(3.2, 2.8, 0.0))
 		3:
+			_pattern_tracker.reset()
 			var boss_scene: PackedScene = ZipporaScene if district_id == "pendulum" else (HectorScene if district_id == "canopy" else TyraScene)
 			var title := "ZIPPORA — PENDULUM WORKS" if district_id == "pendulum" else ("HECTOR — CANOPY TERRACES" if district_id == "canopy" else "TYRA — KEYSTONE HEIGHTS")
 			var boss: Node3D = boss_scene.instantiate()
@@ -170,6 +176,13 @@ func _on_boss_defeated() -> void:
 	if hud != null and hud.has_method("hide_boss"):
 		hud.hide_boss()
 	if victory_overlay != null:
+		if victory_overlay.has_method("configure"):
+			if district_id == "pendulum":
+				victory_overlay.configure("PENDULUM WORKS CLEAR", "ZIPPORA RECONCILED · AFTERIMAGE UNLOCKED (Fresh Ink echoes 0.8s later)", "res://scenes/stages/PendulumWorks.tscn")
+			elif district_id == "canopy":
+				victory_overlay.configure("CANOPY TERRACES CLEAR", "HECTOR RECONCILED · SPLIT UNLOCKED (Fresh Ink divides into 3-way spread)", "res://scenes/stages/CanopyTerraces.tscn")
+			else:
+				victory_overlay.configure("KEYSTONE HEIGHTS CLEAR", "TYRA RECONCILED · CONSTRUCT OVERDRIVE UNLOCKED (Hold Y / F to build ramps & bounce pads)", "res://scenes/stages/KeystoneHeights.tscn")
 		victory_overlay.visible = true
 		if victory_overlay.has_method("focus_default"):
 			victory_overlay.focus_default()

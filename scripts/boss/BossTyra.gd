@@ -89,6 +89,13 @@ func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radia
 		return true
 	return false
 
+func check_melee_contact(p: Node3D) -> void:
+	if p == null:
+		return
+	var dist := Vector2(global_position.x - p.global_position.x, global_position.y - (p.global_position.y + 0.46)).length()
+	if dist < hit_radius + 0.30:
+		p.receive_hit("melee", contact_damage, self)
+
 func _physics_process(delta: float) -> void:
 	if stagger_timer > 0.0:
 		stagger_timer = maxf(0.0, stagger_timer - delta)
@@ -98,12 +105,14 @@ func _physics_process(delta: float) -> void:
 		_phase_telegraph_timer = maxf(0.0, _phase_telegraph_timer - delta)
 		return
 
+	var y_amp := 1.6 if (phase == 2 and adaptation == "aerial_sweep") else 1.0
 	global_position.x = home_pos.x + sin(_clock * 0.8) * 1.8
-	global_position.y = home_pos.y + sin(_clock * 1.0) * 1.0
+	global_position.y = home_pos.y + sin(_clock * 1.0) * y_amp
 	global_position.z = 0.0
 
 	var p := _find_player()
 	if p != null:
+		check_melee_contact(p)
 		_attack_timer -= delta
 		if _attack_timer <= 0.0:
 			var base := Vector2(p.global_position.x - global_position.x, (p.global_position.y + 0.46) - global_position.y).normalized()
@@ -112,16 +121,20 @@ func _physics_process(delta: float) -> void:
 			for off in spread:
 				var a: float = base_ang + off
 				_fire_projectile(Vector2(cos(a), sin(a)), 2.9, 14, Color(0.62, 0.32, 1.0))
-			_attack_timer = 1.45 if phase == 2 else 2.0
+			var base_int := 1.45 if phase == 2 else 2.0
+			_attack_timer = base_int * 0.8 if (phase == 2 and adaptation == "shorter_openings") else base_int
 
 		_wall_timer -= delta
 		if _wall_timer <= 0.0 and is_inside_tree() and get_parent() != null:
-			_wall_timer = 3.2 if phase == 2 else 4.5
+			_wall_timer = 2.2 if (phase == 2 and adaptation == "deploy_barriers") else (3.2 if phase == 2 else 4.5)
 			var helper := DrafterScript.new()
 			var wall := helper.create_barrier_node()
 			helper.free()
 			get_parent().add_child(wall)
-			wall.global_position = Vector3(lerpf(p.global_position.x, global_position.x, 0.5), 0.9, 0.0)
+			var mid_x := lerpf(p.global_position.x, global_position.x, 0.5)
+			if absf(mid_x - p.global_position.x) < 0.85:
+				mid_x = global_position.x - signf(global_position.x - p.global_position.x) * 1.1
+			wall.global_position = Vector3(mid_x, 0.9, 0.0)
 			get_tree().create_timer(3.5).timeout.connect(func():
 				if is_instance_valid(wall):
 					wall.queue_free()

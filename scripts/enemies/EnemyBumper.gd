@@ -1,6 +1,6 @@
 extends "res://scripts/enemies/EnemyBase.gd"
 
-## Bumper: Solar-gold shock-bot with 0.50s inward-contract telegraph -> radial knockback pulse.
+## Bumper: Solar-gold shock-bot with 0.52s telegraph -> radial knockback pulse.
 
 var telegraph_time: float = 0.52
 var pulse_interval: float = 2.4
@@ -32,11 +32,20 @@ func _build_mesh() -> void:
 	_ring_mesh.material_override = HeroRigScript.make_toon_mat(Color(1.0, 0.72, 0.12), Color(1.0, 0.75, 0.15), 1.8)
 	add_child(_ring_mesh)
 
+func should_knockback_player(outcome: String) -> bool:
+	return not (outcome in ["parry", "iframe", "invuln", "cooldown", "ring_absorb"])
+
 func _physics_process(delta: float) -> void:
+	knockback_vx *= exp(-delta * 7.0)
+	global_position.x += knockback_vx * delta
+	global_position.z = 0.0
+	if stagger_timer > 0.0:
+		stagger_timer = maxf(0.0, stagger_timer - delta)
+		return
 	_clock -= delta
 	if _ring_mesh != null:
 		if _clock > 0.0 and _clock <= telegraph_time:
-			var s := lerpf(0.75, 1.35, 1.0 - (_clock / telegraph_time))
+			var s := lerpf(1.35, 0.75, 1.0 - (_clock / telegraph_time))
 			_ring_mesh.scale = Vector3(s, 1.0, s)
 		else:
 			_ring_mesh.scale = Vector3.ONE
@@ -47,9 +56,12 @@ func _physics_process(delta: float) -> void:
 			var dist := Vector2(p.global_position.x - global_position.x, (p.global_position.y + 0.46) - global_position.y).length()
 			if dist <= pulse_radius:
 				var res: Dictionary = p.receive_hit("melee", contact_damage, self)
-				if res.get("outcome") != "parry" and res.get("outcome") != "iframe":
+				if should_knockback_player(str(res.get("outcome", "damage"))):
 					var push := signf(p.global_position.x - global_position.x)
 					if push == 0.0:
 						push = -1.0
-					p.velocity.x = push * 6.0
-					p.velocity.y = 3.2
+					if p.has_method("apply_external_knockback"):
+						p.apply_external_knockback(push * 6.0, 3.2, 0.22)
+					else:
+						p.velocity.x = push * 6.0
+						p.velocity.y = 3.2

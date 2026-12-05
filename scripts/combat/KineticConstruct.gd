@@ -57,8 +57,11 @@ func apply_to_player(player: Node) -> void:
 			if player.has_signal("air_boosts_changed"):
 				player.air_boosts_changed.emit(player.air_boosts)
 	elif kind == "boost_ramp":
-		player.velocity.x = facing * 6.8
-		player.velocity.y = 5.4
+		if player.has_method("apply_external_knockback"):
+			player.apply_external_knockback(facing * 6.8, 5.4, 0.28)
+		else:
+			player.velocity.x = facing * 6.8
+			player.velocity.y = 5.4
 
 func _physics_process(delta: float) -> void:
 	life -= delta

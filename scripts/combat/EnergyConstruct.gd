@@ -34,7 +34,10 @@ func setup(params: Dictionary) -> void:
 	if dir.length_squared() < 0.001:
 		dir = Vector2.RIGHT
 	var speed: float = float(params.get("speed", 4.3))
-	vel = Vector2(dir.x, -dir.y) * speed if shape_type == "line" else Vector2(dir.x * speed, 0.0)
+	var keep_y: bool = shape_type == "line" or bool(params.get("preserve_dir_y", false))
+	vel = Vector2(dir.x, -dir.y) * speed if keep_y else Vector2(dir.x * speed, 0.0)
+	if params.has("initial_hit_ids"):
+		_hit_ids = params.get("initial_hit_ids").duplicate()
 	damage = int(params.get("damage", 32))
 	is_fresh = bool(params.get("is_fresh", false))
 	is_returning = bool(params.get("returning", false))
@@ -93,6 +96,8 @@ func build_split_children() -> Array:
 			"returning": is_returning,
 			"ricochet_bounces": ricochet_bounces,
 			"split_enabled": false,
+			"preserve_dir_y": true,
+			"initial_hit_ids": _hit_ids.duplicate(),
 			"accent_color": Color(0.18, 0.92, 0.56),
 			"owner_player": owner_player,
 		})
@@ -112,6 +117,8 @@ func _physics_process(delta: float) -> void:
 				child.setup(sp)
 				get_parent().add_child(child)
 				child.global_position = global_position
+				if owner_player != null and is_instance_valid(owner_player) and owner_player.has_method("_on_construct_hit_enemy"):
+					child.hit_enemy.connect(owner_player._on_construct_hit_enemy)
 		queue_free()
 		return
 
