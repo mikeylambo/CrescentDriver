@@ -115,17 +115,21 @@ func reset_telemetry() -> void:
 	parries_landed = 0
 	shape_casts.clear()
 
-func record_run_result(stage_key: String, elapsed: float, style_score: int, rank: String) -> Dictionary:
+func record_run_result(stage_key: String, elapsed: float, style_score: int, rank: String, p_mode: String = "") -> Dictionary:
+	var mode_key := p_mode if p_mode != "" else run_mode
+	if mode_key == "story" or infinite_energy:
+		return {"new_best_time": false, "new_best_score": false, "recorded": false}
+	var rec_key := "%s:%s" % [mode_key, stage_key]
 	var new_time := false
 	var new_score := false
 	if elapsed > 0.0:
-		if not best_times.has(stage_key) or elapsed < float(best_times[stage_key]):
-			best_times[stage_key] = elapsed
+		if not best_times.has(rec_key) or elapsed < float(best_times[rec_key]):
+			best_times[rec_key] = elapsed
 			new_time = true
-	if style_score > int(best_style_scores.get(stage_key, -1)):
-		best_style_scores[stage_key] = style_score
+	if style_score > int(best_style_scores.get(rec_key, -1)):
+		best_style_scores[rec_key] = style_score
 		new_score = true
-	var prev_rank := str(best_ranks.get(stage_key, ""))
+	var prev_rank := str(best_ranks.get(rec_key, ""))
 	if int(RANK_ORDER.get(rank, 0)) > int(RANK_ORDER.get(prev_rank, 0)):
-		best_ranks[stage_key] = rank
-	return {"new_best_time": new_time, "new_best_score": new_score}
+		best_ranks[rec_key] = rank
+	return {"new_best_time": new_time, "new_best_score": new_score, "recorded": true}

@@ -111,11 +111,12 @@ func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radia
 
 	if hp <= 0:
 		var gs := game_state_override if game_state_override != null else (get_node_or_null("/root/GameState") if is_inside_tree() else null)
-		if gs != null:
+		var is_boss_rush := (gs != null and "run_mode" in gs and str(gs.run_mode) == "boss_rush")
+		if gs != null and not is_boss_rush:
 			gs.ricochet_unlocked = true
-		var sm := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
-		if sm != null and gs != null:
-			sm.save_state(gs)
+			var sm := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+			if sm != null:
+				sm.save_state(gs)
 		boss_defeated.emit()
 		defeated.emit(self)
 		if is_inside_tree():
@@ -128,6 +129,7 @@ func _spawn_phase2_adds() -> void:
 		return
 	for ox in [-2.2, 2.2]:
 		var ch := ChaserScript.new()
+		ch.add_to_group("transient_entities")
 		get_parent().add_child(ch)
 		ch.global_position = Vector3(home_pos.x + ox, 0.4, 0.0)
 		_spawned_adds.append(ch)

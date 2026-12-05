@@ -125,7 +125,19 @@ func end_mouse_draw(mode_override: String = "") -> Dictionary:
 	_update_draw_preview()
 	return res
 
+func cancel_active_draw() -> void:
+	is_drawing = false
+	is_mouse_drawing = false
+	_draw_canceled = true
+	stroke_points.clear()
+	_update_draw_preview()
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("cancel_draw") and is_drawing:
+		cancel_active_draw()
+		if is_inside_tree() and get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
@@ -134,10 +146,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif is_mouse_drawing:
 				end_mouse_draw()
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and is_drawing:
-			is_drawing = false
-			is_mouse_drawing = false
-			stroke_points.clear()
-			_update_draw_preview()
+			cancel_active_draw()
 	elif event is InputEventMouseMotion and is_mouse_drawing:
 		var rel: Vector2 = (event.position - _mouse_anchor) / 110.0
 		update_mouse_draw(rel)
@@ -209,8 +218,11 @@ func try_cast_stroke(points: PackedVector2Array, mode: String, is_fresh: bool, i
 		gs.record_cast(str(shape.get("type")), is_fresh)
 	_spawn_construct(shape, is_fresh)
 	var am := _get_audio()
-	if am != null and am.has_method("play_cast"):
-		am.play_cast(is_fresh, bool(shape.get("is_raw", false)))
+	if am != null:
+		if str(shape.get("type", "")) == "circle" and am.has_method("play_radial_burst"):
+			am.play_radial_burst()
+		elif am.has_method("play_cast"):
+			am.play_cast(is_fresh, bool(shape.get("is_raw", false)))
 	cast_executed.emit(shape, is_fresh)
 	return {"cast": true, "shape": shape, "is_fresh": is_fresh}
 
@@ -240,8 +252,11 @@ func quick_cast() -> Dictionary:
 		gs.record_cast(str(shape.get("type")), false)
 	_spawn_construct(shape, false)
 	var am := _get_audio()
-	if am != null and am.has_method("play_cast"):
-		am.play_cast(false, bool(shape.get("is_raw", false)))
+	if am != null:
+		if str(shape.get("type", "")) == "circle" and am.has_method("play_radial_burst"):
+			am.play_radial_burst()
+		elif am.has_method("play_cast"):
+			am.play_cast(false, bool(shape.get("is_raw", false)))
 	cast_executed.emit(shape, false)
 	return {"cast": true, "shape": shape, "is_fresh": false}
 
@@ -307,6 +322,9 @@ func apply_pit_fall() -> void:
 	hurt_timer = 0.0
 	integrity = clampi(integrity - cfg.pit_damage, 0, 100)
 	integrity_changed.emit(integrity)
+	var am_pit := _get_audio()
+	if am_pit != null and am_pit.has_method("play_hit"):
+		am_pit.play_hit(true)
 	velocity = Vector3.ZERO
 	dash_timer = 0.0
 	carry_timer = 0.0

@@ -100,10 +100,14 @@ func compute_rank() -> String:
 	return "C"
 
 static func format_time(sec: float) -> String:
-	var clamped := maxf(0.0, sec)
-	var mins := int(clamped) / 60
-	var rem := clamped - float(mins * 60)
-	return "%02d:%05.2f" % [mins, rem]
+	var total_cs := int(round(maxf(0.0, sec) * 100.0))
+	@warning_ignore("integer_division")
+	var mins := total_cs / 6000
+	var rem_cs := total_cs % 6000
+	@warning_ignore("integer_division")
+	var secs := rem_cs / 100
+	var cs := rem_cs % 100
+	return "%02d:%02d.%02d" % [mins, secs, cs]
 
 func get_hud_summary() -> String:
 	if mode == "time_attack":

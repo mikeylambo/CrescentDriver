@@ -5,6 +5,12 @@ func _ready() -> void:
 	var sm = get_node_or_null("/root/SaveManager")
 	if gs != null and sm != null:
 		sm.load_state(gs)
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null:
+		if am.has_method("_apply_volumes"):
+			am._apply_volumes()
+		if am.has_method("start_ambient_music"):
+			am.start_ambient_music()
 	$Center/VBox/PlayBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/DistrictSelect.tscn"))
 	var modes_btn := get_node_or_null("Center/VBox/ModesBtn") as Button
 	if modes_btn != null:

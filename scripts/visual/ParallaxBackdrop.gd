@@ -35,6 +35,7 @@ func _build_backdrop() -> void:
 	_quad.position = Vector3(0.0, 2.8, parallax_depth)
 	_mat = StandardMaterial3D.new()
 	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mat.albedo_color = twilight_tint
 	_quad.material_override = _mat
 	add_child(_quad)
@@ -44,16 +45,27 @@ func _apply_texture_and_tint() -> void:
 	if _mat == null:
 		return
 	_mat.albedo_color = twilight_tint
-	if texture_path != "" and ResourceLoader.exists(texture_path):
-		var tex = load(texture_path)
-		if tex is Texture2D:
-			_mat.albedo_texture = tex
+	if texture_path != "":
+		var loaded_tex: Texture2D = null
+		if ResourceLoader.exists(texture_path):
+			var res = load(texture_path)
+			if res is Texture2D:
+				loaded_tex = res
+		if loaded_tex == null:
+			var abs_path := ProjectSettings.globalize_path(texture_path)
+			if FileAccess.file_exists(abs_path):
+				var img := Image.load_from_file(abs_path)
+				if img != null and not img.is_empty():
+					loaded_tex = ImageTexture.create_from_image(img)
+		if loaded_tex != null:
+			_mat.albedo_texture = loaded_tex
 	if _quad != null:
 		_quad.position.z = parallax_depth
 
 func brighten_for_dawn() -> void:
 	if _mat != null:
-		_mat.albedo_color = Color(1.0, 0.98, 0.92, 1.0)
+		# Semi-translucent warm dawn glaze so ProceduralSkyMaterial's golden sky shines cleanly behind the silhouette
+		_mat.albedo_color = Color(1.0, 0.96, 0.88, 0.42)
 
 func update_parallax(camera_x: float) -> void:
 	if _quad != null:

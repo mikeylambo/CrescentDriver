@@ -33,7 +33,7 @@ func _ensure_run_label() -> void:
 	_run_label.name = "RunMetricsLabel"
 	_run_label.anchor_left = 1.0
 	_run_label.anchor_right = 1.0
-	_run_label.offset_left = -360.0
+	_run_label.offset_left = -480.0
 	_run_label.offset_top = 16.0
 	_run_label.offset_right = -18.0
 	_run_label.offset_bottom = 64.0

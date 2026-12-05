@@ -104,7 +104,7 @@ func _test_dialogue_pause_and_save_v3(r) -> void:
 	gs.haptics_enabled = false
 	gs.sfx_volume = 0.4
 	gs.music_volume = 0.25
-	gs.record_run_result("sunline", 62.5, 2450, "S")
+	gs.record_run_result("sunline", 62.5, 2450, "S", "time_attack")
 	var p := "user://test_phase5_save_v3.json"
 	r.assert_true(sm.save_state(gs, p), "SaveManager v3 saves cleanly")
 	var gs2 = load("res://scripts/autoload/GameState.gd").new()
@@ -112,9 +112,9 @@ func _test_dialogue_pause_and_save_v3(r) -> void:
 	r.assert_eq(gs2.haptics_enabled, false, "SaveManager v3 round-trips haptics_enabled")
 	r.assert_near(gs2.sfx_volume, 0.4, 0.01, "SaveManager v3 round-trips sfx_volume")
 	r.assert_near(gs2.music_volume, 0.25, 0.01, "SaveManager v3 round-trips music_volume")
-	r.assert_near(float(gs2.best_times.get("sunline", 0.0)), 62.5, 0.01, "SaveManager v3 round-trips best_times")
-	r.assert_eq(int(gs2.best_style_scores.get("sunline", 0)), 2450, "SaveManager v3 round-trips best_style_scores")
-	r.assert_eq(str(gs2.best_ranks.get("sunline", "")), "S", "SaveManager v3 round-trips best_ranks")
+	r.assert_near(float(gs2.best_times.get("time_attack:sunline", 0.0)), 62.5, 0.01, "SaveManager v3 round-trips best_times")
+	r.assert_eq(int(gs2.best_style_scores.get("time_attack:sunline", 0)), 2450, "SaveManager v3 round-trips best_style_scores")
+	r.assert_eq(str(gs2.best_ranks.get("time_attack:sunline", "")), "S", "SaveManager v3 round-trips best_ranks")
 	if FileAccess.file_exists(p):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 	gs.free()

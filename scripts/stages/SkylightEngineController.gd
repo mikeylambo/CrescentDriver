@@ -149,9 +149,14 @@ func _trigger_dawn() -> void:
 	dawn_achieved.emit()
 
 func _on_player_defeated() -> void:
+	if dawn_broken:
+		return
 	rings_stabilized = 0
 	dawn_broken = false
 	_hazard_timer = 1.8
+	for i in range(_rings.size()):
+		if is_instance_valid(_rings[i]):
+			_rings[i].rotation_degrees = Vector3(25.0 + i * 18.0, i * 22.0, 0.0)
 	if is_inside_tree():
 		for node in get_tree().get_nodes_in_group("transient_entities"):
 			if is_instance_valid(node):

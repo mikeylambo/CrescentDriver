@@ -145,6 +145,8 @@ func _on_enemy_defeated(enemy: Node) -> void:
 	call_deferred("_check_room_clear")
 
 func _check_room_clear() -> void:
+	if room_cleared or all_cleared:
+		return
 	var remaining := 0
 	for c in _active_entities.get_children():
 		if is_instance_valid(c) and not c.is_queued_for_deletion() and c.is_in_group("enemies"):
@@ -158,9 +160,15 @@ func _check_room_clear() -> void:
 		_complete_challenges()
 
 func _complete_challenges() -> void:
+	if all_cleared:
+		return
 	all_cleared = true
 	_run_metrics.running = false
 	clear_transient_entities()
+	if _active_entities != null:
+		for c in _active_entities.get_children():
+			if is_instance_valid(c):
+				c.queue_free()
 	var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 	if am != null and am.has_method("play_victory"):
 		am.play_victory(false)
@@ -168,7 +176,7 @@ func _complete_challenges() -> void:
 	var rank: String = _run_metrics.compute_rank()
 	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
 	if gs != null and gs.has_method("record_run_result"):
-		gs.record_run_result("challenge_rooms", _run_metrics.elapsed, score, rank)
+		gs.record_run_result("challenge_rooms", _run_metrics.elapsed, score, rank, "challenge")
 		var sm := get_node_or_null("/root/SaveManager")
 		if sm != null:
 			sm.save_state(gs)
@@ -187,7 +195,10 @@ func _complete_challenges() -> void:
 	challenges_completed.emit(_run_metrics.elapsed, score, rank)
 
 func _on_player_defeated() -> void:
-	load_room(current_room)
+	if all_cleared:
+		return
+	_run_metrics.reset("challenge_rooms", "challenge")
+	load_room(0)
 
 func _physics_process(delta: float) -> void:
 	_run_metrics.tick(delta)

@@ -77,11 +77,12 @@ func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radia
 		phase_changed.emit(2)
 	if hp <= 0:
 		var gs := game_state_override if game_state_override != null else (get_node_or_null("/root/GameState") if is_inside_tree() else null)
-		if gs != null:
+		var is_boss_rush := (gs != null and "run_mode" in gs and str(gs.run_mode) == "boss_rush")
+		if gs != null and not is_boss_rush:
 			gs.construct_overdrive_unlocked = true
-		var sm := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
-		if sm != null and gs != null:
-			sm.save_state(gs)
+			var sm := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+			if sm != null:
+				sm.save_state(gs)
 		boss_defeated.emit()
 		defeated.emit(self)
 		if is_inside_tree():

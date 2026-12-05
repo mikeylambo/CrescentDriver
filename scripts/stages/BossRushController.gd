@@ -141,6 +141,10 @@ func _on_round_boss_defeated() -> void:
 	rush_complete = true
 	_run_metrics.running = false
 	clear_transient_entities()
+	if _active_entities != null:
+		for c in _active_entities.get_children():
+			if is_instance_valid(c):
+				c.queue_free()
 	var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 	if am != null and am.has_method("play_victory"):
 		am.play_victory(true)
@@ -148,7 +152,7 @@ func _on_round_boss_defeated() -> void:
 	var rank: String = _run_metrics.compute_rank()
 	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
 	if gs != null and gs.has_method("record_run_result"):
-		gs.record_run_result("boss_rush", _run_metrics.elapsed, score, rank)
+		gs.record_run_result("boss_rush", _run_metrics.elapsed, score, rank, "boss_rush")
 		var sm := get_node_or_null("/root/SaveManager")
 		if sm != null:
 			sm.save_state(gs)
@@ -167,6 +171,8 @@ func _on_round_boss_defeated() -> void:
 	boss_rush_completed.emit(_run_metrics.elapsed, score, rank)
 
 func _on_player_defeated() -> void:
+	if rush_complete:
+		return
 	_run_metrics.reset("boss_rush", "boss_rush")
 	start_round(0)
 

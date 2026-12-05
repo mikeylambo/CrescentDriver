@@ -28,17 +28,21 @@ func _ready() -> void:
 
 func _build_ui() -> void:
 	_panel = PanelContainer.new()
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.anchor_left = 0.16
 	_panel.anchor_right = 0.84
 	_panel.anchor_top = 0.80
 	_panel.anchor_bottom = 0.94
 	var vb := VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speaker_lbl = Label.new()
 	_speaker_lbl.name = "Speaker"
+	_speaker_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speaker_lbl.modulate = Color(0.45, 0.92, 1.0)
 	vb.add_child(_speaker_lbl)
 	_line_lbl = Label.new()
 	_line_lbl.name = "Line"
+	_line_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_line_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_line_lbl)
 	_panel.add_child(vb)

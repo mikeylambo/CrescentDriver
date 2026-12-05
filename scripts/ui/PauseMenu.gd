@@ -23,9 +23,20 @@ func _ready() -> void:
 	visible = false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE):
+	var is_esc: bool = (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
+	if event.is_action_pressed("pause") or is_esc:
+		if not is_open:
+			var parent := get_parent()
+			if parent != null:
+				var vic := parent.get_node_or_null("VictoryOverlay") as CanvasLayer
+				if vic != null and vic.visible:
+					return
+				var p := parent.get_node_or_null("CrescentPlayer")
+				if is_esc and p != null and "is_drawing" in p and bool(p.is_drawing):
+					return
 		toggle_pause()
-		get_viewport().set_input_as_handled()
+		if is_inside_tree() and get_viewport() != null:
+			get_viewport().set_input_as_handled()
 
 func toggle_pause() -> void:
 	if is_open:
@@ -34,6 +45,11 @@ func toggle_pause() -> void:
 		open_menu()
 
 func open_menu() -> void:
+	var parent := get_parent()
+	if parent != null:
+		var p := parent.get_node_or_null("CrescentPlayer")
+		if p != null and p.has_method("cancel_active_draw"):
+			p.cancel_active_draw()
 	is_open = true
 	visible = true
 	_sync_from_state()

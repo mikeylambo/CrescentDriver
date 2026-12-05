@@ -108,7 +108,7 @@ func play_victory(is_dawn: bool = false) -> void:
 	play_sfx("dawn" if is_dawn else "victory", false)
 	trigger_haptic(0.35, 0.35, 0.24)
 
-func trigger_haptic(weak: float, strong: float, duration: float, device: int = 0) -> void:
+func trigger_haptic(weak: float, strong: float, duration: float, device: int = -1) -> void:
 	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
 	if gs != null:
 		if "haptics_enabled" in gs and not bool(gs.haptics_enabled):
@@ -116,8 +116,10 @@ func trigger_haptic(weak: float, strong: float, duration: float, device: int = 0
 		if "reduce_shake" in gs and bool(gs.reduce_shake):
 			weak *= 0.35
 			strong *= 0.35
-	if Input.get_connected_joypads().size() > 0:
-		Input.start_joy_vibration(device, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), duration)
+	var pads := Input.get_connected_joypads()
+	if pads.size() > 0:
+		var target_dev: int = device if device >= 0 else int(pads[0])
+		Input.start_joy_vibration(target_dev, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), duration)
 
 func has_cue(cue_name: String) -> bool:
 	return _streams.has(cue_name)
@@ -146,7 +148,7 @@ func _make_wav(pcm: PackedByteArray, loop: bool = false) -> AudioStreamWAV:
 	if loop:
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		wav.loop_begin = 0
-		wav.loop_end = int(pcm.size() / 2)
+		wav.loop_end = pcm.size() >> 1
 	return wav
 
 func _synth_sweep(f0: float, f1: float, dur: float, amp: float, noise_mix: float = 0.0) -> AudioStreamWAV:

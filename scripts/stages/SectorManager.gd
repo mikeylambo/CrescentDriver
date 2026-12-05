@@ -165,12 +165,22 @@ func _check_sector_clear() -> void:
 		sector_cleared = true
 
 func _on_player_defeated() -> void:
-	load_sector(current_sector)
+	if sector_cleared and current_sector == 3:
+		return
+	if _run_metrics.mode != "story":
+		_run_metrics.reset("sunline", _run_metrics.mode)
+		load_sector(0)
+	else:
+		load_sector(current_sector)
 
 func _on_kanon_defeated() -> void:
 	sector_cleared = true
 	_run_metrics.running = false
 	clear_transient_entities()
+	if _active_entities != null:
+		for c in _active_entities.get_children():
+			if is_instance_valid(c):
+				c.queue_free()
 	var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 	if am != null and am.has_method("play_victory"):
 		am.play_victory(false)
@@ -180,7 +190,7 @@ func _on_kanon_defeated() -> void:
 	var rank: String = _run_metrics.compute_rank()
 	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
 	if gs != null and gs.has_method("record_run_result"):
-		gs.record_run_result("sunline", _run_metrics.elapsed, score, rank)
+		gs.record_run_result("sunline", _run_metrics.elapsed, score, rank, _run_metrics.mode)
 		var sm := get_node_or_null("/root/SaveManager")
 		if sm != null:
 			sm.save_state(gs)
