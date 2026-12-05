@@ -86,3 +86,6 @@ func _run_task1_tests() -> void:
 		assert_eq(gs2.assist, "mid", "SaveManager round-trips assist")
 		if FileAccess.file_exists(test_path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+		gs.free()
+		gs2.free()
+		sm.free()
