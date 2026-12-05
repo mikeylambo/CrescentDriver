@@ -1,0 +1,42 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/VictoryOverlay.gd" id="1_vic"]
+
+[node name="VictoryOverlay" type="CanvasLayer"]
+script = ExtResource("1_vic")
+
+[node name="Center" type="CenterContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(420, 220)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Heading" type="Label" parent="Center/Panel/VBox"]
+layout_mode = 2
+text = "SUNLINE SKYWAY CLEAR"
+horizontal_alignment = 1
+
+[node name="UnlockNote" type="Label" parent="Center/Panel/VBox"]
+layout_mode = 2
+text = "KANON RECONCILED · RICOCHET UNLOCKED (Lines & Crescents bounce off walls)"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="ReplayBtn" type="Button" parent="Center/Panel/VBox"]
+layout_mode = 2
+text = "Replay Sunline Skyway with Ricochet"
+
+[node name="LabBtn" type="Button" parent="Center/Panel/VBox"]
+layout_mode = 2
+text = "Test Ricochet in Driver Lab"
+
+[node name="TitleBtn" type="Button" parent="Center/Panel/VBox"]
+layout_mode = 2
+text = "Return to Title"

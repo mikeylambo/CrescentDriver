@@ -1,0 +1,46 @@
+[gd_resource type="Resource" script_class="TuningConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/TuningConfig.gd" id="1_tuning"]
+
+[resource]
+script = ExtResource("1_tuning")
+run_speed = 2.9
+guard_walk_speed = 1.2
+jump_velocity = 5.6
+jump_cut_mult = 0.55
+gravity = 14.5
+max_fall_speed = 11.0
+coyote_time = 0.12
+jump_buffer = 0.12
+drop_through_time = 0.32
+boost_speed = 7.5
+boost_time = 0.19
+boost_cooldown = 0.36
+carry_time = 0.15
+boost_iframes = 0.12
+air_boost_max = 2
+parry_window = 0.22
+parry_energy_gain = 15.0
+guard_block_cost = 8.0
+ring_shield_duration = 1.7
+guard_regen_lock = 0.5
+hurt_invuln = 0.75
+max_energy = 100.0
+regen_rate = 18.0
+guard_regen_rate = 9.0
+fresh_ink_mult = 1.25
+repeat_mult = 1.0
+line_cost = 12
+crescent_cost = 16
+bridge_cost = 20
+ring_cost = 25
+raw_cost_min = 9
+raw_cost_max = 60
+line_damage = 38
+crescent_damage = 32
+ring_damage = 48
+line_speed = 6.5
+crescent_speed = 4.3
+return_speed = 5.4
+bridge_duration = 5.0
+pit_damage = 15
