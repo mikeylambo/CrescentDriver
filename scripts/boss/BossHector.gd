@@ -1,0 +1,100 @@
+extends "res://scripts/enemies/EnemyBase.gd"
+
+## Hector — Strategist Brother (Vivid Emerald · Canopy Terraces · Split).
+## Phase 1: Floating split-prisms firing dividing emerald beams.
+## Phase 2 (<= 50% HP): Wide 5-way prism fan + Tether buoy hazards.
+
+signal phase_changed(new_phase: int)
+signal hp_changed(hp: int, max_hp: int)
+signal boss_defeated
+
+var phase: int = 1
+var adaptation: String = "balanced"
+var game_state_override: Node = null
+var _clock: float = 0.0
+var _attack_timer: float = 1.7
+var _phase_telegraph_timer: float = 0.0
+
+func _init() -> void:
+	max_hp = 500
+	hp = 500
+	hit_radius = 0.52
+	contact_damage = 14
+
+func _build_mesh() -> void:
+	var mat_em := HeroRigScript.make_toon_mat(Color(0.0, 0.78, 0.46), Color(0.0, 0.90, 0.55), 1.6)
+	var mat_white := HeroRigScript.make_toon_mat(Color(0.94, 0.96, 0.95))
+
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.50, 0.95, 0.42)
+	body.mesh = bm
+	body.material_override = mat_white
+	add_child(body)
+
+	for ox in [-0.65, 0.65]:
+		var prism := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.28, 0.36, 0.28)
+		prism.mesh = pm
+		prism.position = Vector3(ox, 0.25, 0.0)
+		prism.material_override = mat_em
+		add_child(prism)
+
+func reset_encounter() -> void:
+	hp = max_hp
+	phase = 1
+	_clock = 0.0
+	_attack_timer = 1.7
+	_phase_telegraph_timer = 0.0
+	if is_inside_tree():
+		global_position = home_pos
+	hp_changed.emit(hp, max_hp)
+
+func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radial: bool = false) -> bool:
+	if hp <= 0:
+		return false
+	hp = maxi(0, hp - damage)
+	hp_changed.emit(hp, max_hp)
+	if phase == 1 and hp > 0 and hp <= max_hp / 2:
+		phase = 2
+		_phase_telegraph_timer = 0.85
+		phase_changed.emit(2)
+	if hp <= 0:
+		var gs := game_state_override if game_state_override != null else (get_node_or_null("/root/GameState") if is_inside_tree() else null)
+		if gs != null:
+			gs.split_unlocked = true
+		var sm := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+		if sm != null and gs != null:
+			sm.save_state(gs)
+		boss_defeated.emit()
+		defeated.emit(self)
+		if is_inside_tree():
+			queue_free()
+		return true
+	return false
+
+func _physics_process(delta: float) -> void:
+	if stagger_timer > 0.0:
+		stagger_timer = maxf(0.0, stagger_timer - delta)
+		return
+	_clock += delta
+	if _phase_telegraph_timer > 0.0:
+		_phase_telegraph_timer = maxf(0.0, _phase_telegraph_timer - delta)
+		return
+
+	global_position.x = home_pos.x + sin(_clock * 0.9) * 2.0
+	global_position.y = home_pos.y + cos(_clock * 1.1) * 0.8
+	global_position.z = 0.0
+
+	var p := _find_player()
+	if p != null:
+		_attack_timer -= delta
+		if _attack_timer <= 0.0:
+			var base := Vector2(p.global_position.x - global_position.x, (p.global_position.y + 0.46) - global_position.y).normalized()
+			var base_ang := atan2(base.y, base.x)
+			var spread: Array[float] = [-0.48, -0.24, 0.0, 0.24, 0.48] if phase == 2 else [-0.30, 0.0, 0.30]
+			for off in spread:
+				var a := base_ang + off
+				_fire_projectile(Vector2(cos(a), sin(a)), 2.8, 12, Color(0.0, 0.88, 0.52))
+			_attack_timer = 1.45 if phase == 2 else 2.0
