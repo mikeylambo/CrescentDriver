@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_run_suite_file("res://tests/test_enemies.gd")
 	_run_suite_file("res://tests/test_boss_kanon.gd")
 	_run_suite_file("res://tests/test_e2e_smoke.gd")
+	_run_suite_file("res://tests/test_review_fixes.gd")
 	print("=== SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 

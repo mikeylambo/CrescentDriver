@@ -9,6 +9,8 @@ func setup(width: float = 1.6, duration: float = 5.0) -> void:
 	life = duration
 	collision_layer = 2 # One-way platform layer
 	collision_mask = 0
+	add_to_group("temporary_platforms")
+	add_to_group("transient_entities")
 
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()

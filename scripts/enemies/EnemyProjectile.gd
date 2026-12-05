@@ -9,6 +9,7 @@ var is_reflected: bool = false
 var _mesh_inst: MeshInstance3D = null
 
 func setup(dir: Vector2, speed: float = 2.4, dmg: int = 12, color: Color = Color(1.0, 0.56, 0.50)) -> void:
+	add_to_group("transient_entities")
 	vel = dir.normalized() * speed
 	damage = dmg
 	_build_visual(color)

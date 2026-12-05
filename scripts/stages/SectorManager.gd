@@ -30,9 +30,17 @@ func _ready() -> void:
 		victory_overlay.visible = false
 	load_sector(0)
 
+func clear_transient_entities() -> void:
+	if is_inside_tree():
+		for node in get_tree().get_nodes_in_group("transient_entities"):
+			if is_instance_valid(node):
+				node.queue_free()
+
 func load_sector(index: int) -> void:
 	current_sector = clampi(index, 0, 3)
 	sector_cleared = false
+	clear_transient_entities()
+
 	if _active_entities == null:
 		_active_entities = get_node_or_null("ActiveEntities")
 		if _active_entities == null:
@@ -41,30 +49,43 @@ func load_sector(index: int) -> void:
 			add_child(_active_entities)
 	for child in _active_entities.get_children():
 		child.queue_free()
+
 	if victory_overlay == null:
 		victory_overlay = get_node_or_null("VictoryOverlay")
 	if hud == null:
 		hud = get_node_or_null("GameHUD")
 	if player == null:
 		player = get_node_or_null("CrescentPlayer")
+
+	# Sector 3 (Sunrail Ascent) opens the main floor into a real pit-gap vertical ascent
+	var main_deck := get_node_or_null("MainDeck") as StaticBody3D
+	if main_deck != null:
+		var open_pit := (current_sector == 2)
+		main_deck.visible = not open_pit
+		var col := main_deck.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if col != null:
+			col.disabled = open_pit
+
 	if victory_overlay != null:
 		victory_overlay.visible = false
 	if hud != null and hud.has_method("hide_boss"):
 		hud.hide_boss()
 	if player != null and player.has_method("reset_for_sector"):
-		player.reset_for_sector(Vector3(-4.8, 0.25, 0.0))
+		player.set_physics_process(true)
+		var spawn := Vector3(-5.8, 0.25, 0.0) if current_sector == 2 else Vector3(-4.8, 0.25, 0.0)
+		player.reset_for_sector(spawn)
 
 	match current_sector:
 		0: # Entry Skyway — Chasers warm-up
 			_spawn_enemy(ChaserScript, Vector3(0.5, 0.4, 0.0))
 			_spawn_enemy(ChaserScript, Vector3(2.8, 0.4, 0.0))
 			_spawn_enemy(ChaserScript, Vector3(4.6, 0.4, 0.0))
-		1: # Mirror Overpass — Shieldbearers + Glider + Lancer
+		1: # Mirror Overpass — Shieldbearers + Glider + Lancer perched on UpperPlatRight
 			_spawn_enemy(ShieldbearerScript, Vector3(0.8, 0.45, 0.0))
 			_spawn_enemy(ShieldbearerScript, Vector3(4.2, 0.45, 0.0))
 			_spawn_enemy(GliderScript, Vector3(2.0, 2.7, 0.0))
-			_spawn_enemy(LancerScript, Vector3(5.2, 2.1, 0.0))
-		2: # Sunrail Ascent — Vertical platforming + high Gliders
+			_spawn_enemy(LancerScript, Vector3(3.6, 2.84, 0.0))
+		2: # Sunrail Ascent — Pit-gap vertical platforming + high Gliders
 			_spawn_enemy(GliderScript, Vector3(0.0, 2.6, 0.0))
 			_spawn_enemy(GliderScript, Vector3(3.6, 3.6, 0.0))
 		3: # Kanon's Deck — 2-phase boss duel
@@ -104,10 +125,15 @@ func _on_player_defeated() -> void:
 
 func _on_kanon_defeated() -> void:
 	sector_cleared = true
+	clear_transient_entities()
+	if player != null:
+		player.set_physics_process(false)
 	if hud != null and hud.has_method("hide_boss"):
 		hud.hide_boss()
 	if victory_overlay != null:
 		victory_overlay.visible = true
+		if victory_overlay.has_method("focus_default"):
+			victory_overlay.focus_default()
 
 func _physics_process(_delta: float) -> void:
 	if player == null:

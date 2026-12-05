@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://scripts/stages/SectorManager.gd" id="1_mgr"]
 [ext_resource type="PackedScene" path="res://scenes/player/CrescentPlayer.tscn" id="2_player"]
@@ -41,11 +41,23 @@ size = Vector3(18, 0.6, 2)
 [sub_resource type="BoxMesh" id="BoxMesh_deck"]
 size = Vector3(18, 0.6, 1.8)
 
+[sub_resource type="BoxShape3D" id="BoxShape_ledge"]
+size = Vector3(3.4, 0.6, 2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ledge"]
+size = Vector3(3.4, 0.6, 1.8)
+
 [sub_resource type="BoxShape3D" id="BoxShape_plat"]
 size = Vector3(3.2, 0.22, 1.4)
 
+[sub_resource type="BoxMesh" id="BoxMesh_plat"]
+size = Vector3(3.2, 0.22, 1.2)
+
 [sub_resource type="BoxShape3D" id="BoxShape_wall"]
 size = Vector3(0.4, 5.5, 2.0)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wall"]
+size = Vector3(0.4, 5.5, 1.6)
 
 [node name="SunlineSkyway" type="Node3D"]
 script = ExtResource("1_mgr")
@@ -74,12 +86,38 @@ shape = SubResource("BoxShape_deck")
 mesh = SubResource("BoxMesh_deck")
 surface_material_override/0 = SubResource("Mat_deck")
 
+[node name="StartLedge" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2, -0.3, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="StartLedge"]
+shape = SubResource("BoxShape_ledge")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="StartLedge"]
+mesh = SubResource("BoxMesh_ledge")
+surface_material_override/0 = SubResource("Mat_deck")
+
+[node name="ExitLedge" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.8, -0.3, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ExitLedge"]
+shape = SubResource("BoxShape_ledge")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ExitLedge"]
+mesh = SubResource("BoxMesh_ledge")
+surface_material_override/0 = SubResource("Mat_deck")
+
 [node name="ReflectorWallRight" type="StaticBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.6, 2.6, 0)
 collision_layer = 1
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="ReflectorWallRight"]
 shape = SubResource("BoxShape_wall")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ReflectorWallRight"]
+mesh = SubResource("BoxMesh_wall")
+surface_material_override/0 = SubResource("Mat_reflector")
 
 [node name="UpperPlatLeft" type="StaticBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 1.65, 0)
@@ -88,12 +126,20 @@ collision_layer = 2
 [node name="CollisionShape3D" type="CollisionShape3D" parent="UpperPlatLeft"]
 shape = SubResource("BoxShape_plat")
 
+[node name="MeshInstance3D" type="MeshInstance3D" parent="UpperPlatLeft"]
+mesh = SubResource("BoxMesh_plat")
+surface_material_override/0 = SubResource("Mat_deck")
+
 [node name="UpperPlatRight" type="StaticBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.4, 2.45, 0)
 collision_layer = 2
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="UpperPlatRight"]
 shape = SubResource("BoxShape_plat")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="UpperPlatRight"]
+mesh = SubResource("BoxMesh_plat")
+surface_material_override/0 = SubResource("Mat_deck")
 
 [node name="CrescentPlayer" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0.25, 0)

@@ -1,6 +1,6 @@
 extends CharacterBody3D
 
-## Planar Z=0 Kinetic Controller for Crescent (v0.5+ feel + Fresh Ink + Parry + Mixamo hooks).
+## Planar Z=0 Kinetic Controller for Crescent (v0.5+ feel + Fresh Ink + Parry + Mouse/DS4 Drawing).
 
 const GestureClassifierScript = preload("res://scripts/combat/GestureClassifier.gd")
 const CombatResolverScript = preload("res://scripts/combat/CombatResolver.gd")
@@ -8,6 +8,7 @@ const EnergyConstructScript = preload("res://scripts/combat/EnergyConstruct.gd")
 const ArcBridgeScript = preload("res://scripts/combat/ArcBridge.gd")
 
 signal cast_executed(shape_data: Dictionary, is_fresh: bool)
+signal cast_rejected(reason: String)
 signal parry_landed(pos: Vector3)
 signal boost_started(dir: Vector2)
 signal integrity_changed(hp: int)
@@ -35,8 +36,10 @@ var guard_elapsed: float = 9.0
 var ring_shield_timer: float = 0.0
 var regen_lock_timer: float = 0.0
 var hurt_timer: float = 0.0
+var melee_contact_cooldown: float = 0.0
 
 var is_drawing: bool = false
+var is_mouse_drawing: bool = false
 var stroke_points: PackedVector2Array = PackedVector2Array()
 var last_cast_shape: Dictionary = {}
 var last_cast_facing: float = 1.0
@@ -45,6 +48,7 @@ var _rt_held_time: float = 0.0
 var _draw_canceled: bool = false
 var _smoothed_stick: Vector2 = Vector2.ZERO
 var _stick_active: bool = false
+var _mouse_anchor: Vector2 = Vector2.ZERO
 var _current_anim: String = ""
 
 func _ready() -> void:
@@ -53,11 +57,84 @@ func _ready() -> void:
 	integrity_changed.emit(integrity)
 	energy_changed.emit(energy)
 	air_boosts_changed.emit(air_boosts)
+	var rig := get_node_or_null("VisualRoot/HeroRig")
+	if rig != null and rig.has_method("play_anim"):
+		animation_state_changed.connect(rig.play_anim)
+
+func _get_gs() -> Node:
+	return get_node_or_null("/root/GameState") if is_inside_tree() else null
 
 func has_boost_iframes() -> bool:
 	if cfg == null:
 		return false
 	return dash_timer > (cfg.boost_time - cfg.boost_iframes)
+
+func compute_collision_mask(vy: float, drop_t: float) -> int:
+	if drop_t > 0.0 or vy > 0.05:
+		return 1 # Pass upward / drop through Layer-2 one-way platforms
+	return 3
+
+func update_safe_ledge(floor_collider: Object) -> void:
+	if floor_collider != null and floor_collider is Node and floor_collider.is_in_group("temporary_platforms"):
+		return
+	safe_ledge_pos = global_position if is_inside_tree() else position
+
+func get_construct_spawn_origin(dir: Vector2) -> Vector3:
+	var base_pos := global_position if is_inside_tree() else position
+	var torso := base_pos + Vector3(0.0, 0.46, 0.0)
+	var offset := Vector3(dir.x * 0.55, -dir.y * 0.40, 0.0)
+	var out := torso + offset
+	out.y = maxf(base_pos.y + 0.18, out.y)
+	out.z = 0.0
+	return out
+
+func begin_mouse_draw(norm_pt: Vector2) -> void:
+	is_drawing = true
+	is_mouse_drawing = true
+	stroke_points.clear()
+	stroke_points.append(Vector2(clampf(norm_pt.x, -1.0, 1.0), clampf(norm_pt.y, -1.0, 1.0)))
+	_set_anim("Spell_Simple_Enter")
+	_update_draw_preview()
+
+func update_mouse_draw(norm_pt: Vector2) -> void:
+	if not is_mouse_drawing:
+		return
+	var q := Vector2(clampf(norm_pt.x, -1.0, 1.0), clampf(norm_pt.y, -1.0, 1.0))
+	if stroke_points.is_empty() or q.distance_to(stroke_points[stroke_points.size() - 1]) > 0.035:
+		if stroke_points.size() < 200:
+			stroke_points.append(q)
+	_update_draw_preview()
+
+func end_mouse_draw(mode_override: String = "") -> Dictionary:
+	is_mouse_drawing = false
+	var gs := _get_gs()
+	var mode: String = mode_override if mode_override != "" else (gs.mode if gs else "hybrid")
+	var res: Dictionary
+	if stroke_points.size() >= 2:
+		res = try_cast_stroke(stroke_points, mode, true, false)
+	else:
+		is_drawing = false
+		stroke_points.clear()
+		res = quick_cast()
+	_update_draw_preview()
+	return res
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_mouse_anchor = event.position
+				begin_mouse_draw(Vector2.ZERO)
+			elif is_mouse_drawing:
+				end_mouse_draw()
+		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and is_drawing:
+			is_drawing = false
+			is_mouse_drawing = false
+			stroke_points.clear()
+			_update_draw_preview()
+	elif event is InputEventMouseMotion and is_mouse_drawing:
+		var rel: Vector2 = (event.position - _mouse_anchor) / 110.0
+		update_mouse_draw(rel)
 
 func start_boost(input_dir: Vector2, on_ground: bool) -> bool:
 	if boost_cooldown > 0.0 or dash_timer > 0.0:
@@ -93,20 +170,20 @@ func on_aerial_boost_refresh() -> void:
 	air_boosts = CombatResolverScript.apply_air_boost_refresh(air_boosts, cfg.air_boost_max)
 	air_boosts_changed.emit(air_boosts)
 
-func _get_gs() -> Node:
-	return get_node_or_null("/root/GameState") if is_inside_tree() else null
-
 func try_cast_stroke(points: PackedVector2Array, mode: String, is_fresh: bool, is_stick: bool = true) -> Dictionary:
 	var gs := _get_gs()
 	var assist_lvl: String = gs.assist if gs else "high"
 	var shape: Dictionary = GestureClassifierScript.classify(points, mode, assist_lvl, is_stick, cfg)
 	is_drawing = false
 	stroke_points.clear()
+	_update_draw_preview()
 	if shape.get("type", "none") == "none":
+		cast_rejected.emit("short_stroke")
 		return {"cast": false, "reason": "short_stroke"}
 	var cost: int = int(shape.get("cost", 0))
 	var inf_en: bool = gs.infinite_energy if gs else false
 	if not inf_en and energy < float(cost):
+		cast_rejected.emit("insufficient_energy")
 		return {"cast": false, "reason": "insufficient_energy"}
 	if not inf_en:
 		energy = maxf(0.0, energy - float(cost))
@@ -120,21 +197,23 @@ func try_cast_stroke(points: PackedVector2Array, mode: String, is_fresh: bool, i
 	return {"cast": true, "shape": shape, "is_fresh": is_fresh}
 
 func quick_cast() -> Dictionary:
+	var gs := _get_gs()
+	var mode: String = gs.mode if gs else "hybrid"
 	if last_cast_shape.is_empty():
 		var fallback := PackedVector2Array([Vector2(0.0, 0.0), Vector2(facing * 0.85, 0.0)])
-		return try_cast_stroke(fallback, "hybrid", false, true)
+		return try_cast_stroke(fallback, mode, false, true)
 	var shape := last_cast_shape.duplicate(true)
-	if shape.get("type") == "line" and last_cast_facing != facing:
+	if last_cast_facing != facing and shape.get("type", "") in ["line", "crescent", "raw"]:
 		var d: Vector2 = shape.get("dir", Vector2.RIGHT)
 		shape["dir"] = Vector2(-d.x, d.y)
 		var flipped := PackedVector2Array()
 		for q in shape.get("pts", PackedVector2Array()):
 			flipped.append(Vector2(-q.x, q.y))
 		shape["pts"] = flipped
-	var gs = get_node_or_null("/root/GameState")
 	var cost: int = int(shape.get("cost", 12))
 	var inf_en: bool = gs.infinite_energy if gs else false
 	if not inf_en and energy < float(cost):
+		cast_rejected.emit("insufficient_energy")
 		return {"cast": false, "reason": "insufficient_energy"}
 	if not inf_en:
 		energy = maxf(0.0, energy - float(cost))
@@ -146,6 +225,8 @@ func quick_cast() -> Dictionary:
 	return {"cast": true, "shape": shape, "is_fresh": false}
 
 func receive_hit(hit_kind: String, damage: int, attacker: Node = null) -> Dictionary:
+	if hit_kind == "melee" and melee_contact_cooldown > 0.0:
+		return {"outcome": "cooldown", "energy_delta": 0.0, "reflect": false, "stagger_attacker": false}
 	if hurt_timer > 0.0 and not (guard_held and guard_elapsed < cfg.parry_window):
 		return {"outcome": "invuln", "energy_delta": 0.0, "reflect": false, "stagger_attacker": false}
 	var res: Dictionary = CombatResolverScript.resolve_incoming_hit(
@@ -162,14 +243,16 @@ func receive_hit(hit_kind: String, damage: int, attacker: Node = null) -> Dictio
 		energy = clampf(energy + delta_e, 0.0, cfg.max_energy)
 		energy_changed.emit(energy)
 	var outcome: String = str(res.get("outcome", "damage"))
+	if hit_kind == "melee" and outcome in ["parry", "ring_absorb", "guard_block"]:
+		melee_contact_cooldown = 0.35
 	if outcome == "parry":
-		var gs = get_node_or_null("/root/GameState")
+		var gs := _get_gs()
 		if gs:
 			gs.parries_landed += 1
-		parry_landed.emit(global_position)
+		parry_landed.emit(global_position if is_inside_tree() else position)
 		_set_anim("Defend")
 		if res.get("stagger_attacker", false) and attacker != null and attacker.has_method("on_parried"):
-			attacker.on_parried(global_position)
+			attacker.on_parried(global_position if is_inside_tree() else position)
 	elif outcome == "guard_block":
 		regen_lock_timer = cfg.guard_regen_lock
 	elif outcome == "guard_break" or outcome == "damage":
@@ -195,6 +278,7 @@ func apply_pit_fall() -> void:
 	integrity_changed.emit(integrity)
 	velocity = Vector3.ZERO
 	dash_timer = 0.0
+	carry_timer = 0.0
 	var target := safe_ledge_pos + Vector3(0.0, 0.25, 0.0)
 	if is_inside_tree():
 		global_position = target
@@ -219,8 +303,11 @@ func reset_for_sector(spawn_pos: Vector3) -> void:
 	carry_timer = 0.0
 	ring_shield_timer = 0.0
 	hurt_timer = 0.0
+	melee_contact_cooldown = 0.0
 	is_drawing = false
+	is_mouse_drawing = false
 	stroke_points.clear()
+	_update_draw_preview()
 	integrity_changed.emit(integrity)
 	energy_changed.emit(energy)
 	air_boosts_changed.emit(air_boosts)
@@ -230,8 +317,12 @@ func _physics_process(delta: float) -> void:
 	ring_shield_timer = maxf(0.0, ring_shield_timer - delta)
 	regen_lock_timer = maxf(0.0, regen_lock_timer - delta)
 	hurt_timer = maxf(0.0, hurt_timer - delta)
+	melee_contact_cooldown = maxf(0.0, melee_contact_cooldown - delta)
 	drop_timer = maxf(0.0, drop_timer - delta)
-	collision_mask = 1 if drop_timer > 0.0 else 3
+
+	var shield_vis := get_node_or_null("ShieldVisual")
+	if shield_vis != null:
+		shield_vis.visible = ring_shield_timer > 0.0 or guard_held
 
 	var was_guard := guard_held
 	guard_held = Input.is_action_pressed("guard")
@@ -243,21 +334,21 @@ func _physics_process(delta: float) -> void:
 		guard_elapsed = 9.0
 
 	if regen_lock_timer <= 0.0:
-		var rate: float = cfg.guard_regen_rate if guard_held else cfg.regen_rate
+		var rate: float = float(cfg.guard_regen_rate if guard_held else cfg.regen_rate)
 		var prev_e := energy
 		energy = minf(cfg.max_energy, energy + rate * delta)
 		if absf(energy - prev_e) > 0.01:
 			energy_changed.emit(energy)
 
 	if Input.is_action_just_pressed("toggle_mode"):
-		var gs = get_node_or_null("/root/GameState")
+		var gs := _get_gs()
 		if gs:
 			gs.toggle_mode()
 
 	_handle_draw_input(delta)
 
 	var move_x := Input.get_axis("move_left", "move_right")
-	var move_y := Input.get_axis("move_down", "move_up") # +Y is up in Godot 3D
+	var move_y := Input.get_axis("move_down", "move_up")
 
 	if Input.is_action_just_pressed("boost"):
 		start_boost(Vector2(move_x, move_y), is_on_floor())
@@ -276,7 +367,8 @@ func _physics_process(delta: float) -> void:
 		if dash_timer <= 0.0 and air_boosts != cfg.air_boost_max:
 			air_boosts = cfg.air_boost_max
 			air_boosts_changed.emit(air_boosts)
-		safe_ledge_pos = global_position
+		var col := get_last_slide_collision()
+		update_safe_ledge(col.get_collider() if col != null else null)
 	else:
 		coyote_timer = maxf(0.0, coyote_timer - delta)
 
@@ -293,7 +385,7 @@ func _physics_process(delta: float) -> void:
 		var target_vx: float = move_x * float(cfg.guard_walk_speed if guard_held else cfg.run_speed)
 		if carry_timer > 0.0:
 			var k: float = carry_timer / float(cfg.carry_time)
-			velocity.x = carry_vx * k + (move_x * cfg.run_speed) * (1.0 - k)
+			velocity.x = carry_vx * k + (move_x * float(cfg.run_speed)) * (1.0 - k)
 			carry_timer = maxf(0.0, carry_timer - delta)
 		else:
 			velocity.x = target_vx
@@ -308,13 +400,16 @@ func _physics_process(delta: float) -> void:
 
 		velocity.y = maxf(-cfg.max_fall_speed, velocity.y - cfg.gravity * delta)
 
+	collision_mask = compute_collision_mask(velocity.y, drop_timer)
 	velocity.z = 0.0
 	move_and_slide()
 	global_position.z = 0.0
 	_update_locomotion_anim(move_x)
 
 func _handle_draw_input(delta: float) -> void:
-	var gs = get_node_or_null("/root/GameState")
+	if is_mouse_drawing:
+		return
+	var gs := _get_gs()
 	var dz: float = gs.deadzone if gs else 0.30
 	var mode: String = gs.mode if gs else "hybrid"
 	var rt_down := Input.is_action_pressed("draw_trigger")
@@ -331,9 +426,14 @@ func _handle_draw_input(delta: float) -> void:
 			is_drawing = false
 			_draw_canceled = true
 			stroke_points.clear()
+			_update_draw_preview()
 			return
-		var rx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
-		var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
+		var joy_id := 0
+		var pads := Input.get_connected_joypads()
+		if pads.size() > 0:
+			joy_id = pads[0]
+		var rx := Input.get_joy_axis(joy_id, JOY_AXIS_RIGHT_X)
+		var ry := Input.get_joy_axis(joy_id, JOY_AXIS_RIGHT_Y)
 		var mag := Vector2(rx, ry).length()
 		_stick_active = (mag > dz * 0.75) if _stick_active else (mag > dz)
 		if _stick_active:
@@ -344,6 +444,7 @@ func _handle_draw_input(delta: float) -> void:
 				if stroke_points.is_empty() or _smoothed_stick.distance_to(stroke_points[stroke_points.size() - 1]) > 0.045:
 					if stroke_points.size() < 200:
 						stroke_points.append(_smoothed_stick)
+						_update_draw_preview()
 	if not rt_down:
 		if is_drawing:
 			if stroke_points.size() >= 2:
@@ -354,20 +455,36 @@ func _handle_draw_input(delta: float) -> void:
 			else:
 				is_drawing = false
 			stroke_points.clear()
+			_update_draw_preview()
 		_draw_canceled = false
+
+func _update_draw_preview() -> void:
+	var preview := get_node_or_null("DrawPreview") as MeshInstance3D
+	if preview == null:
+		return
+	if not is_drawing or stroke_points.size() < 2:
+		preview.visible = false
+		return
+	preview.visible = true
+	var im := ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+	for q in stroke_points:
+		im.surface_add_vertex(Vector3(facing * 0.65 + q.x * 0.65, 0.55 - q.y * 0.65, 0.1))
+	im.surface_end()
+	preview.mesh = im
 
 func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 	if not is_inside_tree() or get_parent() == null:
 		return
 	var stype: String = str(shape.get("type", "line"))
-	var gs = get_node_or_null("/root/GameState")
+	var gs := _get_gs()
 	var ricochet := 1 if (gs and gs.ricochet_unlocked and stype in ["line", "crescent"]) else 0
 
 	if stype == "arch":
 		var bridge := ArcBridgeScript.new()
 		bridge.setup(1.6, cfg.bridge_duration)
 		get_parent().add_child(bridge)
-		bridge.global_position = Vector3(global_position.x + facing * 1.0, global_position.y + 0.54, 0.0)
+		bridge.global_position = Vector3(global_position.x + facing * 1.15, global_position.y + 0.95, 0.0)
 		_set_anim("Spell_Simple_Shoot")
 		return
 
@@ -388,7 +505,7 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 			"owner_player": self,
 		})
 		get_parent().add_child(c)
-		c.global_position = global_position
+		c.global_position = global_position + Vector3(0.0, 0.46, 0.0)
 		c.hit_enemy.connect(_on_construct_hit_enemy)
 		_set_anim("Power_Burst")
 		return
@@ -406,7 +523,7 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 		"owner_player": self,
 	})
 	get_parent().add_child(c)
-	c.global_position = global_position + Vector3(d.x * 0.55, -d.y * 0.55, 0.0)
+	c.global_position = get_construct_spawn_origin(d)
 	c.hit_enemy.connect(_on_construct_hit_enemy)
 	_set_anim("Spell_Simple_Shoot")
 

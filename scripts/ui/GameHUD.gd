@@ -10,6 +10,11 @@ extends CanvasLayer
 @onready var boss_name_label: Label = $Root/BottomCenter/BossName
 @onready var boss_bar: ProgressBar = $Root/BottomCenter/BossBar
 
+func _ready() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs != null and gs.has_signal("mode_changed"):
+		gs.mode_changed.connect(_on_mode_changed)
+
 func bind_player(player: Node) -> void:
 	if player == null:
 		return
@@ -21,6 +26,8 @@ func bind_player(player: Node) -> void:
 		player.air_boosts_changed.connect(_on_boosts)
 	if player.has_signal("cast_executed"):
 		player.cast_executed.connect(_on_cast)
+	if player.has_signal("cast_rejected"):
+		player.cast_rejected.connect(_on_cast_rejected)
 	_on_hp(int(player.get("integrity")) if "integrity" in player else 100)
 	_on_energy(float(player.get("energy")) if "energy" in player else 100.0)
 	_on_boosts(int(player.get("air_boosts")) if "air_boosts" in player else 2)
@@ -48,6 +55,14 @@ func _on_energy(v: float) -> void:
 func _on_boosts(count: int) -> void:
 	if boost_label:
 		boost_label.text = "AIR BOOSTS: " + ("● ".repeat(maxi(0, count)) + "○ ".repeat(maxi(0, 2 - count))).strip_edges()
+
+func _on_mode_changed(new_mode: String) -> void:
+	if mode_label:
+		mode_label.text = "%s MODE · Ready (Hold RT + RS or Left-Drag to Draw)" % new_mode.to_upper()
+
+func _on_cast_rejected(reason: String) -> void:
+	if mode_label and reason == "insufficient_energy":
+		mode_label.text = "INSUFFICIENT ENERGY · Parry (LT/Q) to refuel!"
 
 func _on_cast(shape_data: Dictionary, is_fresh: bool) -> void:
 	if mode_label:

@@ -1,5 +1,6 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=13 format=3]
 
+[ext_resource type="Script" path="res://scripts/stages/BenchmarkRoom.gd" id="0_bench"]
 [ext_resource type="PackedScene" path="res://scenes/player/CrescentPlayer.tscn" id="1_player"]
 [ext_resource type="Script" path="res://scripts/visual/HeroRigSetup.gd" id="2_rig"]
 [ext_resource type="PackedScene" path="res://scenes/ui/GameHUD.tscn" id="3_hud"]
@@ -38,7 +39,11 @@ size = Vector3(24, 0.6, 1.8)
 [sub_resource type="BoxShape3D" id="BoxShape_plat"]
 size = Vector3(3.4, 0.22, 1.4)
 
+[sub_resource type="BoxMesh" id="BoxMesh_plat"]
+size = Vector3(3.4, 0.22, 1.2)
+
 [node name="BenchmarkRoom" type="Node3D"]
+script = ExtResource("0_bench")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env_sunline")
@@ -71,12 +76,20 @@ collision_layer = 2
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PlatformMid"]
 shape = SubResource("BoxShape_plat")
 
+[node name="MeshInstance3D" type="MeshInstance3D" parent="PlatformMid"]
+mesh = SubResource("BoxMesh_plat")
+surface_material_override/0 = SubResource("Mat_deck")
+
 [node name="PlatformHigh" type="StaticBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.2, 2.9, 0)
 collision_layer = 2
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PlatformHigh"]
 shape = SubResource("BoxShape_plat")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="PlatformHigh"]
+mesh = SubResource("BoxMesh_plat")
+surface_material_override/0 = SubResource("Mat_deck")
 
 [node name="ParallaxLayerSlots" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, -10)

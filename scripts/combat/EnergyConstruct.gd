@@ -24,8 +24,9 @@ var _hit_ids: Dictionary = {}
 var _mesh_inst: MeshInstance3D = null
 
 func setup(params: Dictionary) -> void:
+	add_to_group("transient_entities")
 	shape_type = str(params.get("type", "line"))
-	pts = params.get("pts", PackedVector2Array())
+	pts = params.get("pts", PackedVector2Array()).duplicate()
 	var dir: Vector2 = params.get("dir", Vector2.RIGHT).normalized()
 	if dir.length_squared() < 0.001:
 		dir = Vector2.RIGHT
@@ -50,7 +51,15 @@ func try_wall_bounce(normal: Vector2) -> bool:
 	if ricochet_bounces <= 0:
 		return false
 	ricochet_bounces -= 1
+	var old_ang := vel.angle()
 	vel = vel.bounce(normal.normalized())
+	var delta_ang := vel.angle() - old_ang
+	var rotated := PackedVector2Array()
+	for q in pts:
+		# pts are in pad space (Y inverted vs world Y), so negate angle for pad-space rotation
+		rotated.append(q.rotated(-delta_ang))
+	pts = rotated
+	_build_visual()
 	return true
 
 func _physics_process(delta: float) -> void:
@@ -71,8 +80,12 @@ func _physics_process(delta: float) -> void:
 		if not has_turned:
 			has_turned = true
 			_hit_ids.clear()
-		var to_p := Vector2(owner_player.global_position.x - global_position.x, owner_player.global_position.y - global_position.y).normalized()
-		vel = to_p * 5.40
+		var target_pos := Vector2(owner_player.global_position.x, owner_player.global_position.y + 0.46)
+		var to_p := target_pos - Vector2(global_position.x, global_position.y)
+		if to_p.length() < 0.35:
+			queue_free()
+			return
+		vel = to_p.normalized() * 5.40
 
 	var next_pos := global_position + Vector3(vel.x * delta, vel.y * delta, 0.0)
 	if ricochet_bounces > 0 and get_world_3d() != null:
