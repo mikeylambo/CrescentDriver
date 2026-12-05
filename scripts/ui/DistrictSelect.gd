@@ -2,11 +2,11 @@ extends Control
 
 func _ready() -> void:
 	_refresh_status()
-	$Center/VBox/SunlineBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/stages/SunlineSkyway.tscn"))
-	$Center/VBox/PendulumBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/stages/PendulumWorks.tscn"))
-	$Center/VBox/CanopyBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/stages/CanopyTerraces.tscn"))
-	$Center/VBox/KeystoneBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/stages/KeystoneHeights.tscn"))
-	$Center/VBox/FinaleBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/stages/SkylightEngine.tscn"))
+	$Center/VBox/SunlineBtn.pressed.connect(func(): _open_story("res://scenes/stages/SunlineSkyway.tscn"))
+	$Center/VBox/PendulumBtn.pressed.connect(func(): _open_story("res://scenes/stages/PendulumWorks.tscn"))
+	$Center/VBox/CanopyBtn.pressed.connect(func(): _open_story("res://scenes/stages/CanopyTerraces.tscn"))
+	$Center/VBox/KeystoneBtn.pressed.connect(func(): _open_story("res://scenes/stages/KeystoneHeights.tscn"))
+	$Center/VBox/FinaleBtn.pressed.connect(func(): _open_story("res://scenes/stages/SkylightEngine.tscn"))
 	$Center/VBox/UnlockBtn.pressed.connect(_on_unlock_all)
 	$Center/VBox/BackBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/TitleScreen.tscn"))
 	focus_default()
@@ -26,6 +26,12 @@ func _refresh_status() -> void:
 	$Center/VBox/KeystoneBtn.text = "04 · Keystone Heights (Tyra · Royal Violet)" + (" ✓" if gs.construct_overdrive_unlocked else "")
 	$Center/VBox/FinaleBtn.disabled = not gs.all_siblings_reconciled()
 	$Center/VBox/FinaleBtn.text = "05 · THE SKYLIGHT ENGINE (Finale)" if gs.all_siblings_reconciled() else "05 · The Skylight Engine (Reconcile all 4 Siblings)"
+
+func _open_story(scene_path: String) -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs != null:
+		gs.run_mode = "story"
+	get_tree().change_scene_to_file(scene_path)
 
 func _on_unlock_all() -> void:
 	var gs := get_node_or_null("/root/GameState")

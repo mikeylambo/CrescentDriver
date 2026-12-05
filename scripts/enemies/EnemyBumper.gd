@@ -29,6 +29,7 @@ func _build_mesh() -> void:
 	tm.inner_radius = 0.34
 	tm.outer_radius = 0.44
 	_ring_mesh.mesh = tm
+	_ring_mesh.rotation_degrees.x = 90.0
 	_ring_mesh.material_override = HeroRigScript.make_toon_mat(Color(1.0, 0.72, 0.12), Color(1.0, 0.75, 0.15), 1.8)
 	add_child(_ring_mesh)
 

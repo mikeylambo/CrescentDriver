@@ -1,7 +1,7 @@
 extends Node
 
 const DEFAULT_SAVE_PATH := "user://save.json"
-const SCHEMA_VERSION := 2
+const SCHEMA_VERSION := 3
 
 func save_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
 	var payload := {
@@ -17,6 +17,13 @@ func save_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
 		"deadzone": float(state.deadzone),
 		"reduce_flashes": bool(state.reduce_flashes),
 		"reduce_shake": bool(state.reduce_shake),
+		"haptics_enabled": bool(state.haptics_enabled),
+		"infinite_energy": bool(state.infinite_energy),
+		"sfx_volume": float(state.sfx_volume),
+		"music_volume": float(state.music_volume),
+		"best_times": state.best_times.duplicate(true) if "best_times" in state else {},
+		"best_style_scores": state.best_style_scores.duplicate(true) if "best_style_scores" in state else {},
+		"best_ranks": state.best_ranks.duplicate(true) if "best_ranks" in state else {},
 	}
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
@@ -53,4 +60,14 @@ func load_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
 	state.deadzone = clampf(float(parsed.get("deadzone", 0.30)), 0.15, 0.55)
 	state.reduce_flashes = bool(parsed.get("reduce_flashes", false))
 	state.reduce_shake = bool(parsed.get("reduce_shake", false))
+	state.haptics_enabled = bool(parsed.get("haptics_enabled", true))
+	state.infinite_energy = bool(parsed.get("infinite_energy", false))
+	state.sfx_volume = clampf(float(parsed.get("sfx_volume", 0.80)), 0.0, 1.0)
+	state.music_volume = clampf(float(parsed.get("music_volume", 0.45)), 0.0, 1.0)
+	if typeof(parsed.get("best_times", {})) == TYPE_DICTIONARY:
+		state.best_times = parsed.get("best_times", {}).duplicate(true)
+	if typeof(parsed.get("best_style_scores", {})) == TYPE_DICTIONARY:
+		state.best_style_scores = parsed.get("best_style_scores", {}).duplicate(true)
+	if typeof(parsed.get("best_ranks", {})) == TYPE_DICTIONARY:
+		state.best_ranks = parsed.get("best_ranks", {}).duplicate(true)
 	return true

@@ -6,8 +6,10 @@ extends Node3D
 
 const TOON_SHADER := preload("res://scripts/visual/ToonShader.gdshader")
 const ANIM_LIB_PATH := "res://assets/animations/exported-model.glb"
+const HERO_MODEL_PATH := "res://assets/models/crescent_hero.glb"
 
 var active_anim: String = "Idle_A"
+var using_meshy_model: bool = false
 var _anim_player: AnimationPlayer = null
 
 static func make_toon_mat(albedo: Color, emission: Color = Color.BLACK, emission_str: float = 0.0) -> ShaderMaterial:
@@ -34,14 +36,38 @@ static func strip_root_motion(anim: Animation, clip_name: String) -> bool:
 	return modified
 
 func _ready() -> void:
-	_build_crescent_placeholder()
+	if not try_load_meshy_model(HERO_MODEL_PATH):
+		_build_crescent_placeholder()
 	_try_load_mixamo_clips()
+
+func try_load_meshy_model(model_path: String = HERO_MODEL_PATH) -> bool:
+	if model_path == "" or not ResourceLoader.exists(model_path):
+		return false
+	var packed = load(model_path)
+	if packed == null or not (packed is PackedScene):
+		return false
+	var inst: Node = packed.instantiate()
+	if inst == null:
+		return false
+	# Remove placeholder parts or any previous Meshy model cleanly
+	for c in get_children():
+		if c != _anim_player:
+			c.queue_free()
+	inst.name = "MeshyHeroModel"
+	add_child(inst)
+	using_meshy_model = true
+	if _anim_player != null:
+		_anim_player.root_node = _anim_player.get_path_to(inst)
+	return true
 
 func play_anim(clip_name: String) -> void:
 	active_anim = clip_name
 	if _anim_player != null and _anim_player.has_animation(clip_name):
 		_anim_player.play(clip_name)
-	# Expressive silhouette feedback on placeholder rig
+	# Expressive silhouette feedback on placeholder rig only (don't stack tilts over Meshy skeletal clips)
+	if using_meshy_model:
+		rotation_degrees.z = 0.0
+		return
 	match clip_name:
 		"Flying_Forward_Super", "Shield_Dash_RM":
 			rotation_degrees.z = -18.0
@@ -70,6 +96,9 @@ func _try_load_mixamo_clips() -> void:
 			strip_root_motion(anim, anim_name)
 			lib.add_animation(anim_name, anim)
 		_anim_player.add_animation_library("", lib)
+		var meshy := get_node_or_null("MeshyHeroModel")
+		if meshy != null:
+			_anim_player.root_node = _anim_player.get_path_to(meshy)
 	inst.free()
 
 func _build_crescent_placeholder() -> void:

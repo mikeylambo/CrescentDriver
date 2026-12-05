@@ -25,7 +25,9 @@ func _physics_process(delta: float) -> void:
 	stagger_timer = maxf(0.0, stagger_timer - delta)
 	knockback_vx *= exp(-delta * 7.0)
 	var p := _find_player()
-	if p != null and stagger_timer <= 0.0:
+	if stagger_timer > 0.0:
+		position.x += knockback_vx * delta
+	elif p != null:
 		var target := Vector2(p.global_position.x, p.global_position.y + 0.55)
 		var pos2 := Vector2(global_position.x, global_position.y)
 		var to_p := target - pos2
@@ -36,4 +38,7 @@ func _physics_process(delta: float) -> void:
 			global_position.y += vel2.y * delta
 		if d < hit_radius + 0.28:
 			p.receive_hit("melee", contact_damage, self)
-	global_position.z = 0.0
+	if is_inside_tree():
+		global_position.z = 0.0
+	else:
+		position.z = 0.0

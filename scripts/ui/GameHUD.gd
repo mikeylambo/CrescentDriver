@@ -10,13 +10,47 @@ extends CanvasLayer
 @onready var boss_name_label: Label = $Root/BottomCenter/BossName
 @onready var boss_bar: ProgressBar = $Root/BottomCenter/BossBar
 
+var _current_rule: String = "standard"
+var _last_status: String = "HYBRID MODE · Ready (Hold RT + RS or Left-Drag to Draw)"
+var _run_label: Label = null
+
 func _ready() -> void:
 	var gs := get_node_or_null("/root/GameState")
 	if gs != null:
+		_current_rule = str(gs.active_rule)
 		if gs.has_signal("mode_changed"):
 			gs.mode_changed.connect(_on_mode_changed)
 		if gs.has_signal("rule_changed"):
 			gs.rule_changed.connect(_on_rule_changed)
+	_ensure_run_label()
+	_refresh_status_label()
+
+func _ensure_run_label() -> void:
+	var root := get_node_or_null("Root")
+	if root == null or _run_label != null:
+		return
+	_run_label = Label.new()
+	_run_label.name = "RunMetricsLabel"
+	_run_label.anchor_left = 1.0
+	_run_label.anchor_right = 1.0
+	_run_label.offset_left = -480.0
+	_run_label.offset_top = 16.0
+	_run_label.offset_right = -18.0
+	_run_label.offset_bottom = 64.0
+	_run_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_run_label.visible = false
+	root.add_child(_run_label)
+
+func set_run_readout(text: String) -> void:
+	_ensure_run_label()
+	if _run_label == null:
+		return
+	_run_label.text = text
+	_run_label.visible = (text != "")
+
+func _refresh_status_label() -> void:
+	if mode_label:
+		mode_label.text = "[RULE: %s] · %s" % [_current_rule.to_upper(), _last_status]
 
 func bind_player(player: Node) -> void:
 	if player == null:
@@ -60,19 +94,20 @@ func _on_boosts(count: int) -> void:
 		boost_label.text = "AIR BOOSTS: " + ("● ".repeat(maxi(0, count)) + "○ ".repeat(maxi(0, 2 - count))).strip_edges()
 
 func _on_mode_changed(new_mode: String) -> void:
-	if mode_label:
-		mode_label.text = "%s MODE · Ready (Hold RT + RS or Left-Drag to Draw)" % new_mode.to_upper()
+	_last_status = "%s MODE · Ready (Hold RT + RS or Left-Drag to Draw)" % new_mode.to_upper()
+	_refresh_status_label()
 
 func _on_rule_changed(new_rule: String) -> void:
-	if mode_label:
-		mode_label.text = "ACTIVE RULE · %s (D-Pad / 1–2 to cycle)" % new_rule.to_upper()
+	_current_rule = new_rule
+	_refresh_status_label()
 
 func _on_cast_rejected(reason: String) -> void:
-	if mode_label and reason == "insufficient_energy":
-		mode_label.text = "INSUFFICIENT ENERGY · Parry (LT/Q) to refuel!"
+	if reason == "insufficient_energy":
+		_last_status = "INSUFFICIENT ENERGY · Parry (LT/Q) to refuel!"
+		_refresh_status_label()
 
 func _on_cast(shape_data: Dictionary, is_fresh: bool) -> void:
-	if mode_label:
-		var tag := "FRESH INK" if is_fresh else "QUICK"
-		var mode_str := "RAW" if shape_data.get("is_raw", false) else "HYBRID"
-		mode_label.text = "%s · %s (%s)" % [mode_str, str(shape_data.get("name", "Ready")), tag]
+	var tag := "FRESH INK" if is_fresh else "QUICK"
+	var mode_str := "RAW" if shape_data.get("is_raw", false) else "HYBRID"
+	_last_status = "%s · %s (%s)" % [mode_str, str(shape_data.get("name", "Ready")), tag]
+	_refresh_status_label()

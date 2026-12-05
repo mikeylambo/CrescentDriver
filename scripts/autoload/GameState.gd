@@ -46,7 +46,18 @@ var assist: String = "high"
 var deadzone: float = 0.30
 var reduce_flashes: bool = false
 var reduce_shake: bool = false
+var haptics_enabled: bool = true
 var infinite_energy: bool = false
+var sfx_volume: float = 0.80
+var music_volume: float = 0.45
+
+# Phase 6 Replay Modes & Persistent Records
+var run_mode: String = "story" # "story" | "time_attack" | "style_trial" | "boss_rush" | "challenge"
+var best_times: Dictionary = {}
+var best_style_scores: Dictionary = {}
+var best_ranks: Dictionary = {}
+
+const RANK_ORDER := {"C": 1, "B": 2, "A": 3, "S": 4}
 
 # Telemetry counters
 var total_casts: int = 0
@@ -103,3 +114,22 @@ func reset_telemetry() -> void:
 	repeat_casts = 0
 	parries_landed = 0
 	shape_casts.clear()
+
+func record_run_result(stage_key: String, elapsed: float, style_score: int, rank: String, p_mode: String = "") -> Dictionary:
+	var mode_key := p_mode if p_mode != "" else run_mode
+	if mode_key == "story" or infinite_energy:
+		return {"new_best_time": false, "new_best_score": false, "recorded": false}
+	var rec_key := "%s:%s" % [mode_key, stage_key]
+	var new_time := false
+	var new_score := false
+	if elapsed > 0.0:
+		if not best_times.has(rec_key) or elapsed < float(best_times[rec_key]):
+			best_times[rec_key] = elapsed
+			new_time = true
+	if style_score > int(best_style_scores.get(rec_key, -1)):
+		best_style_scores[rec_key] = style_score
+		new_score = true
+	var prev_rank := str(best_ranks.get(rec_key, ""))
+	if int(RANK_ORDER.get(rank, 0)) > int(RANK_ORDER.get(prev_rank, 0)):
+		best_ranks[rec_key] = rank
+	return {"new_best_time": new_time, "new_best_score": new_score, "recorded": true}

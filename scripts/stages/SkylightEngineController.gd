@@ -6,6 +6,9 @@ extends Node3D
 
 const HeroRigScript = preload("res://scripts/visual/HeroRigSetup.gd")
 const EnemyProjectileScript = preload("res://scripts/enemies/EnemyProjectile.gd")
+const ParallaxScript = preload("res://scripts/visual/ParallaxBackdrop.gd")
+const DialogueScript = preload("res://scripts/ui/DialogueBanner.gd")
+const PauseMenuScript = preload("res://scripts/ui/PauseMenu.gd")
 
 signal ring_stabilized(count: int)
 signal dawn_achieved
@@ -15,6 +18,9 @@ var dawn_broken: bool = false
 var _clock: float = 0.0
 var _hazard_timer: float = 1.8
 var _rings: Array[MeshInstance3D] = []
+var _backdrop: Node3D = null
+var _dialogue: CanvasLayer = null
+var _pause_menu: CanvasLayer = null
 
 const RING_COLORS: Array[Color] = [
 	Color(0.0, 0.47, 1.0),   # Kanon — Electric Blue
@@ -29,6 +35,21 @@ const RING_COLORS: Array[Color] = [
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 
 func _ready() -> void:
+	# Duplicate sky material so dawn transition never mutates shared sub-resource across replays
+	if world_env != null and world_env.environment != null and world_env.environment.sky != null:
+		world_env.environment = world_env.environment.duplicate(true)
+	_backdrop = ParallaxScript.new()
+	_backdrop.name = "SkylightBackdrop"
+	add_child(_backdrop)
+	_backdrop.configure("res://assets/textures/parallax/skylight_backdrop.jpg", Color(0.24, 0.30, 0.48, 1.0), -14.0)
+	_dialogue = DialogueScript.new()
+	_dialogue.name = "DialogueBanner"
+	add_child(_dialogue)
+	_dialogue.show_beat("skylight_intro", 4.2)
+	_pause_menu = PauseMenuScript.new()
+	_pause_menu.name = "PauseMenu"
+	_pause_menu.restart_scene_path = "res://scenes/stages/SkylightEngine.tscn"
+	add_child(_pause_menu)
 	_build_skylight_rings()
 	if hud != null and player != null:
 		hud.bind_player(player)
@@ -93,6 +114,13 @@ func _trigger_dawn() -> void:
 		for node in get_tree().get_nodes_in_group("transient_entities"):
 			if is_instance_valid(node):
 				node.queue_free()
+	if _backdrop != null and _backdrop.has_method("brighten_for_dawn"):
+		_backdrop.brighten_for_dawn()
+	var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+	if am != null and am.has_method("play_victory"):
+		am.play_victory(true)
+	if _dialogue != null and _dialogue.has_method("show_beat"):
+		_dialogue.show_beat("skylight_clear", 5.0)
 	# Shift WorldEnvironment from deep twilight to blazing golden dawn!
 	var env_node := world_env if world_env != null else get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if env_node != null and env_node.environment != null and env_node.environment.sky != null:
@@ -108,6 +136,7 @@ func _trigger_dawn() -> void:
 			sm.save_state(gs)
 	if player != null:
 		player.set_physics_process(false)
+		player.set_process_unhandled_input(false)
 	if hud != null:
 		hud.hide_boss()
 	var vic := victory_overlay if victory_overlay != null else get_node_or_null("VictoryOverlay")
@@ -120,9 +149,14 @@ func _trigger_dawn() -> void:
 	dawn_achieved.emit()
 
 func _on_player_defeated() -> void:
+	if dawn_broken:
+		return
 	rings_stabilized = 0
 	dawn_broken = false
 	_hazard_timer = 1.8
+	for i in range(_rings.size()):
+		if is_instance_valid(_rings[i]):
+			_rings[i].rotation_degrees = Vector3(25.0 + i * 18.0, i * 22.0, 0.0)
 	if is_inside_tree():
 		for node in get_tree().get_nodes_in_group("transient_entities"):
 			if is_instance_valid(node):
@@ -130,6 +164,8 @@ func _on_player_defeated() -> void:
 	if hud != null:
 		hud.show_boss("THE SKYLIGHT ENGINE — STABILIZE 4 RINGS (RAW / FRESH INK)", 4, 4)
 	if player != null and player.has_method("reset_for_sector"):
+		player.set_physics_process(true)
+		player.set_process_unhandled_input(true)
 		player.reset_for_sector(Vector3(-4.5, 0.3, 0.0))
 
 func _physics_process(delta: float) -> void:

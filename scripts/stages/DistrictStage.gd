@@ -11,6 +11,10 @@ const TetherScript = preload("res://scripts/enemies/EnemyTether.gd")
 const BumperScript = preload("res://scripts/enemies/EnemyBumper.gd")
 const DrafterScript = preload("res://scripts/enemies/EnemyDrafter.gd")
 const PatternTrackerScript = preload("res://scripts/boss/PatternTracker.gd")
+const ParallaxScript = preload("res://scripts/visual/ParallaxBackdrop.gd")
+const DialogueScript = preload("res://scripts/ui/DialogueBanner.gd")
+const PauseMenuScript = preload("res://scripts/ui/PauseMenu.gd")
+const RunMetricsScript = preload("res://scripts/combat/RunMetrics.gd")
 
 const ZipporaScene = preload("res://scenes/boss/ZipporaBoss.tscn")
 const HectorScene = preload("res://scenes/boss/HectorBoss.tscn")
@@ -23,6 +27,11 @@ var sector_cleared: bool = false
 var pit_y: float = -3.5
 var _active_entities: Node3D = null
 var _pattern_tracker = PatternTrackerScript.new()
+var _backdrop: Node3D = null
+var _dialogue: CanvasLayer = null
+var _pause_menu: CanvasLayer = null
+var _run_metrics = RunMetricsScript.new()
+var _last_hp: int = 100
 
 @onready var player: Node3D = $CrescentPlayer
 @onready var hud: CanvasLayer = $GameHUD
@@ -33,13 +42,43 @@ func _ready() -> void:
 	_active_entities = Node3D.new()
 	_active_entities.name = "ActiveEntities"
 	add_child(_active_entities)
+	_ensure_reflector_walls()
+	_backdrop = ParallaxScript.new()
+	_backdrop.name = "DistrictBackdrop"
+	add_child(_backdrop)
+	if district_id == "pendulum":
+		_backdrop.configure("res://assets/textures/parallax/pendulum_backdrop.jpg", Color(0.36, 0.30, 0.22, 1.0), -13.0)
+	elif district_id == "canopy":
+		_backdrop.configure("res://assets/textures/parallax/canopy_backdrop.jpg", Color(0.22, 0.38, 0.34, 1.0), -13.0)
+	else:
+		_backdrop.configure("res://assets/textures/parallax/keystone_backdrop.jpg", Color(0.30, 0.24, 0.44, 1.0), -13.0)
+	_dialogue = DialogueScript.new()
+	_dialogue.name = "DialogueBanner"
+	add_child(_dialogue)
+	_pause_menu = PauseMenuScript.new()
+	_pause_menu.name = "PauseMenu"
+	_pause_menu.restart_scene_path = "res://scenes/stages/PendulumWorks.tscn" if district_id == "pendulum" else ("res://scenes/stages/CanopyTerraces.tscn" if district_id == "canopy" else "res://scenes/stages/KeystoneHeights.tscn")
+	add_child(_pause_menu)
+	var gs := get_node_or_null("/root/GameState")
+	_run_metrics.reset(district_id, str(gs.run_mode) if gs != null and "run_mode" in gs else "story")
 	if hud != null and player != null:
 		hud.bind_player(player)
 	if player != null:
 		if player.has_signal("player_defeated"):
 			player.player_defeated.connect(_on_player_defeated)
 		if player.has_signal("cast_executed"):
-			player.cast_executed.connect(func(shape: Dictionary, _f: bool): _pattern_tracker.record_cast(str(shape.get("type", "line")), int(shape.get("cost", 12))))
+			player.cast_executed.connect(func(shape: Dictionary, is_fresh: bool):
+				_pattern_tracker.record_cast(str(shape.get("type", "line")), int(shape.get("cost", 12)))
+				_run_metrics.record_cast(shape, is_fresh)
+			)
+		if player.has_signal("parry_landed"):
+			player.parry_landed.connect(func(_pos: Vector3): _run_metrics.record_parry())
+		if player.has_signal("integrity_changed"):
+			player.integrity_changed.connect(func(hp: int):
+				if hp < _last_hp:
+					_run_metrics.record_damage(_last_hp - hp)
+				_last_hp = hp
+			)
 		if player.has_signal("boost_started"):
 			player.boost_started.connect(func(_d: Vector2):
 				if not player.is_on_floor():
@@ -50,6 +89,34 @@ func _ready() -> void:
 	if victory_overlay != null:
 		victory_overlay.visible = false
 	load_sector(0)
+
+func _ensure_reflector_walls() -> void:
+	if get_node_or_null("ReflectorLeft") != null:
+		return
+	var accent := Color(1.0, 0.62, 0.0) if district_id == "pendulum" else (Color(0.0, 0.78, 0.46) if district_id == "canopy" else Color(0.48, 0.23, 1.0))
+	for side in [-1.0, 1.0]:
+		var wall := StaticBody3D.new()
+		wall.name = "ReflectorLeft" if side < 0.0 else "ReflectorRight"
+		wall.collision_layer = 1
+		wall.position = Vector3(side * 8.4, 2.7, 0.0)
+		wall.add_to_group("reflector_walls")
+		var col := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(0.4, 5.5, 2.0)
+		col.shape = bs
+		wall.add_child(col)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.4, 5.5, 1.4)
+		mi.mesh = bm
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = accent
+		mat.emission_enabled = true
+		mat.emission = accent
+		mat.emission_energy_multiplier = 0.85
+		mi.material_override = mat
+		wall.add_child(mi)
+		add_child(wall)
 
 func clear_transient_entities() -> void:
 	if is_inside_tree():
@@ -91,6 +158,7 @@ func load_sector(index: int) -> void:
 		hud.hide_boss()
 	if player != null and player.has_method("reset_for_sector"):
 		player.set_physics_process(true)
+		player.set_process_unhandled_input(true)
 		var spawn := Vector3(-5.8, 0.25, 0.0) if current_sector == 2 else Vector3(-4.8, 0.25, 0.0)
 		player.reset_for_sector(spawn)
 
@@ -136,11 +204,17 @@ func _spawn_sector_content() -> void:
 				boss.phase_changed.connect(func(_ph: int):
 					if "adaptation" in boss:
 						boss.adaptation = _pattern_tracker.recommend_adaptation()
+					var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+					if am != null and am.has_method("play_boss_phase_break"):
+						am.play_boss_phase_break()
 				)
 			if boss.has_signal("hp_changed") and hud != null:
 				boss.hp_changed.connect(func(hp: int, mhp: int): hud.show_boss(title, hp, mhp))
 			if boss.has_signal("boss_defeated"):
 				boss.boss_defeated.connect(_on_boss_defeated)
+			if _dialogue != null and _dialogue.has_method("show_beat"):
+				var intro_id := "zippora_intro" if district_id == "pendulum" else ("hector_intro" if district_id == "canopy" else "tyra_intro")
+				_dialogue.show_beat(intro_id, 4.0)
 			if hud != null:
 				hud.show_boss(title, boss.max_hp, boss.max_hp)
 
@@ -152,7 +226,9 @@ func _spawn_enemy(script_res: Script, pos: Vector3) -> Node:
 		e.defeated.connect(_on_enemy_defeated)
 	return e
 
-func _on_enemy_defeated(_enemy: Node) -> void:
+func _on_enemy_defeated(enemy: Node) -> void:
+	var was_aerial := bool(enemy.get("is_aerial")) if enemy != null and "is_aerial" in enemy else false
+	_run_metrics.record_enemy_ko(was_aerial)
 	call_deferred("_check_sector_clear")
 
 func _check_sector_clear() -> void:
@@ -166,28 +242,58 @@ func _check_sector_clear() -> void:
 		sector_cleared = true
 
 func _on_player_defeated() -> void:
-	load_sector(current_sector)
+	if sector_cleared and current_sector == 3:
+		return
+	if _run_metrics.mode != "story":
+		_run_metrics.reset(district_id, _run_metrics.mode)
+		load_sector(0)
+	else:
+		load_sector(current_sector)
 
 func _on_boss_defeated() -> void:
 	sector_cleared = true
+	_run_metrics.running = false
 	clear_transient_entities()
+	if _active_entities != null:
+		for c in _active_entities.get_children():
+			if is_instance_valid(c):
+				c.queue_free()
+	var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+	if am != null and am.has_method("play_victory"):
+		am.play_victory(false)
+	if _dialogue != null and _dialogue.has_method("show_beat"):
+		var clr_id := "zippora_clear" if district_id == "pendulum" else ("hector_clear" if district_id == "canopy" else "tyra_clear")
+		_dialogue.show_beat(clr_id, 4.5)
+	var score: int = _run_metrics.compute_style_score()
+	var rank: String = _run_metrics.compute_rank()
+	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and gs.has_method("record_run_result"):
+		gs.record_run_result(district_id, _run_metrics.elapsed, score, rank, _run_metrics.mode)
+		var sm := get_node_or_null("/root/SaveManager")
+		if sm != null:
+			sm.save_state(gs)
 	if player != null:
 		player.set_physics_process(false)
+		player.set_process_unhandled_input(false)
 	if hud != null and hud.has_method("hide_boss"):
 		hud.hide_boss()
 	if victory_overlay != null:
 		if victory_overlay.has_method("configure"):
+			var stats := " · %s · %d PTS · RANK %s" % [RunMetricsScript.format_time(_run_metrics.elapsed), score, rank]
 			if district_id == "pendulum":
-				victory_overlay.configure("PENDULUM WORKS CLEAR", "ZIPPORA RECONCILED · AFTERIMAGE UNLOCKED (Fresh Ink echoes 0.8s later)", "res://scenes/stages/PendulumWorks.tscn")
+				victory_overlay.configure("PENDULUM WORKS CLEAR", "ZIPPORA RECONCILED · AFTERIMAGE UNLOCKED" + stats, "res://scenes/stages/PendulumWorks.tscn")
 			elif district_id == "canopy":
-				victory_overlay.configure("CANOPY TERRACES CLEAR", "HECTOR RECONCILED · SPLIT UNLOCKED (Fresh Ink divides into 3-way spread)", "res://scenes/stages/CanopyTerraces.tscn")
+				victory_overlay.configure("CANOPY TERRACES CLEAR", "HECTOR RECONCILED · SPLIT UNLOCKED" + stats, "res://scenes/stages/CanopyTerraces.tscn")
 			else:
-				victory_overlay.configure("KEYSTONE HEIGHTS CLEAR", "TYRA RECONCILED · CONSTRUCT OVERDRIVE UNLOCKED (Hold Y / F to build ramps & bounce pads)", "res://scenes/stages/KeystoneHeights.tscn")
+				victory_overlay.configure("KEYSTONE HEIGHTS CLEAR", "TYRA RECONCILED · CONSTRUCT OVERDRIVE UNLOCKED" + stats, "res://scenes/stages/KeystoneHeights.tscn")
 		victory_overlay.visible = true
 		if victory_overlay.has_method("focus_default"):
 			victory_overlay.focus_default()
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_run_metrics.tick(delta)
+	if hud != null and hud.has_method("set_run_readout"):
+		hud.set_run_readout(_run_metrics.get_hud_summary())
 	if player == null:
 		return
 	if player.global_position.y < pit_y:
@@ -196,3 +302,5 @@ func _physics_process(_delta: float) -> void:
 		load_sector(current_sector + 1)
 	if camera != null:
 		camera.global_position.x = lerpf(camera.global_position.x, clampf(player.global_position.x, -2.5, 2.5), 0.12)
+		if _backdrop != null and _backdrop.has_method("update_parallax"):
+			_backdrop.update_parallax(camera.global_position.x)

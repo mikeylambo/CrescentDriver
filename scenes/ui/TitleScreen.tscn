@@ -41,7 +41,11 @@ horizontal_alignment = 1
 
 [node name="PlayBtn" type="Button" parent="Center/VBox"]
 layout_mode = 2
-text = "Play Sunline Skyway (Kanon)"
+text = "Story Campaign · District Select"
+
+[node name="ModesBtn" type="Button" parent="Center/VBox"]
+layout_mode = 2
+text = "Mastery Modes (Time Attack · Style · Boss Rush · Challenges)"
 
 [node name="LabBtn" type="Button" parent="Center/VBox"]
 layout_mode = 2

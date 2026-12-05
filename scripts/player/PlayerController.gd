@@ -64,6 +64,9 @@ func _ready() -> void:
 	if rig != null and rig.has_method("play_anim"):
 		animation_state_changed.connect(rig.play_anim)
 
+func _get_audio() -> Node:
+	return get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+
 func _get_gs() -> Node:
 	return get_node_or_null("/root/GameState") if is_inside_tree() else null
 
@@ -122,7 +125,19 @@ func end_mouse_draw(mode_override: String = "") -> Dictionary:
 	_update_draw_preview()
 	return res
 
+func cancel_active_draw() -> void:
+	is_drawing = false
+	is_mouse_drawing = false
+	_draw_canceled = true
+	stroke_points.clear()
+	_update_draw_preview()
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("cancel_draw") and is_drawing:
+		cancel_active_draw()
+		if is_inside_tree() and get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
@@ -131,10 +146,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif is_mouse_drawing:
 				end_mouse_draw()
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and is_drawing:
-			is_drawing = false
-			is_mouse_drawing = false
-			stroke_points.clear()
-			_update_draw_preview()
+			cancel_active_draw()
 	elif event is InputEventMouseMotion and is_mouse_drawing:
 		var rel: Vector2 = (event.position - _mouse_anchor) / 110.0
 		update_mouse_draw(rel)
@@ -166,6 +178,9 @@ func start_boost(input_dir: Vector2, on_ground: bool) -> bool:
 	carry_timer = 0.0
 	velocity = Vector3(boost_dir.x * cfg.boost_speed, boost_dir.y * cfg.boost_speed, 0.0)
 	boost_started.emit(boost_dir)
+	var am := _get_audio()
+	if am != null and am.has_method("play_boost"):
+		am.play_boost()
 	_set_anim("Shield_Dash_RM" if ring_shield_timer > 0.0 else "Flying_Forward_Super")
 	return true
 
@@ -202,6 +217,12 @@ func try_cast_stroke(points: PackedVector2Array, mode: String, is_fresh: bool, i
 	if gs:
 		gs.record_cast(str(shape.get("type")), is_fresh)
 	_spawn_construct(shape, is_fresh)
+	var am := _get_audio()
+	if am != null:
+		if str(shape.get("type", "")) == "circle" and am.has_method("play_radial_burst"):
+			am.play_radial_burst()
+		elif am.has_method("play_cast"):
+			am.play_cast(is_fresh, bool(shape.get("is_raw", false)))
 	cast_executed.emit(shape, is_fresh)
 	return {"cast": true, "shape": shape, "is_fresh": is_fresh}
 
@@ -230,6 +251,12 @@ func quick_cast() -> Dictionary:
 	if gs:
 		gs.record_cast(str(shape.get("type")), false)
 	_spawn_construct(shape, false)
+	var am := _get_audio()
+	if am != null:
+		if str(shape.get("type", "")) == "circle" and am.has_method("play_radial_burst"):
+			am.play_radial_burst()
+		elif am.has_method("play_cast"):
+			am.play_cast(false, bool(shape.get("is_raw", false)))
 	cast_executed.emit(shape, false)
 	return {"cast": true, "shape": shape, "is_fresh": false}
 
@@ -259,12 +286,18 @@ func receive_hit(hit_kind: String, damage: int, attacker: Node = null) -> Dictio
 		if gs:
 			gs.parries_landed += 1
 		parry_landed.emit(global_position if is_inside_tree() else position)
+		var am_p := _get_audio()
+		if am_p != null and am_p.has_method("play_parry"):
+			am_p.play_parry()
 		_set_anim("Defend")
 		if res.get("stagger_attacker", false) and attacker != null and attacker.has_method("on_parried"):
 			attacker.on_parried(global_position if is_inside_tree() else position)
 	elif outcome == "guard_block":
 		regen_lock_timer = cfg.guard_regen_lock
 		guard_blocked.emit()
+		var am_g := _get_audio()
+		if am_g != null and am_g.has_method("play_guard_block"):
+			am_g.play_guard_block()
 	elif outcome == "guard_break" or outcome == "damage":
 		if outcome == "guard_break":
 			regen_lock_timer = 1.0
@@ -277,6 +310,9 @@ func apply_damage(amount: int) -> void:
 	hurt_timer = cfg.hurt_invuln
 	integrity = clampi(integrity - amount, 0, 100)
 	integrity_changed.emit(integrity)
+	var am_h := _get_audio()
+	if am_h != null and am_h.has_method("play_hit"):
+		am_h.play_hit(amount >= 15)
 	_set_anim("Hit_Knockback")
 	if integrity <= 0:
 		_set_anim("Death_A")
@@ -286,6 +322,9 @@ func apply_pit_fall() -> void:
 	hurt_timer = 0.0
 	integrity = clampi(integrity - cfg.pit_damage, 0, 100)
 	integrity_changed.emit(integrity)
+	var am_pit := _get_audio()
+	if am_pit != null and am_pit.has_method("play_hit"):
+		am_pit.play_hit(true)
 	velocity = Vector3.ZERO
 	dash_timer = 0.0
 	carry_timer = 0.0

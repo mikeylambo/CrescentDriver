@@ -76,5 +76,7 @@ func _physics_process(delta: float) -> void:
 			if not is_instance_valid(p):
 				continue
 			var d := Vector2(p.global_position.x - global_position.x, p.global_position.y - global_position.y)
-			if absf(d.x) <= 0.95 and d.y >= -0.15 and d.y <= 0.45 and p.velocity.y <= 0.5:
+			var y_min := -0.65 if kind == "boost_ramp" else -0.15
+			var y_max := 0.65 if kind == "boost_ramp" else 0.45
+			if absf(d.x) <= 0.95 and d.y >= y_min and d.y <= y_max and p.velocity.y <= 0.5:
 				apply_to_player(p)
