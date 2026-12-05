@@ -195,13 +195,21 @@ func apply_pit_fall() -> void:
 	integrity_changed.emit(integrity)
 	velocity = Vector3.ZERO
 	dash_timer = 0.0
-	global_position = safe_ledge_pos + Vector3(0.0, 0.25, 0.0)
+	var target := safe_ledge_pos + Vector3(0.0, 0.25, 0.0)
+	if is_inside_tree():
+		global_position = target
+	else:
+		position = target
 	if integrity <= 0:
 		player_defeated.emit()
 
 func reset_for_sector(spawn_pos: Vector3) -> void:
-	global_position = Vector3(spawn_pos.x, spawn_pos.y, 0.0)
-	safe_ledge_pos = global_position
+	var target := Vector3(spawn_pos.x, spawn_pos.y, 0.0)
+	if is_inside_tree():
+		global_position = target
+	else:
+		position = target
+	safe_ledge_pos = target
 	velocity = Vector3.ZERO
 	integrity = 100
 	energy = cfg.max_energy
