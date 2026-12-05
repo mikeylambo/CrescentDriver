@@ -1,0 +1,44 @@
+extends Node
+
+const DEFAULT_SAVE_PATH := "user://save.json"
+const SCHEMA_VERSION := 1
+
+func save_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
+	var payload := {
+		"version": SCHEMA_VERSION,
+		"ricochet_unlocked": bool(state.ricochet_unlocked),
+		"mode": str(state.mode),
+		"assist": str(state.assist),
+		"deadzone": float(state.deadzone),
+		"reduce_flashes": bool(state.reduce_flashes),
+		"reduce_shake": bool(state.reduce_shake),
+	}
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(payload, "\t"))
+	f.close()
+	return true
+
+func load_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return false
+	var raw := f.get_as_text()
+	f.close()
+	var parsed = JSON.parse_string(raw)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return false
+	state.ricochet_unlocked = bool(parsed.get("ricochet_unlocked", false))
+	var m := str(parsed.get("mode", "hybrid"))
+	if m == "hybrid" or m == "raw":
+		state.mode = m
+	var a := str(parsed.get("assist", "high"))
+	if a in ["high", "mid", "low"]:
+		state.assist = a
+	state.deadzone = clampf(float(parsed.get("deadzone", 0.30)), 0.15, 0.55)
+	state.reduce_flashes = bool(parsed.get("reduce_flashes", false))
+	state.reduce_shake = bool(parsed.get("reduce_shake", false))
+	return true

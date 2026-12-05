@@ -1,0 +1,55 @@
+class_name TuningConfig
+extends Resource
+
+## Canonical v0.5+ physics, energy, combat, and classifier constants.
+## Scale: 100 reference px = 1.0 Godot meter.
+
+@export_group("Movement")
+@export var run_speed: float = 2.90
+@export var guard_walk_speed: float = 1.20
+@export var jump_velocity: float = 5.60
+@export var jump_cut_mult: float = 0.55
+@export var gravity: float = 14.50
+@export var max_fall_speed: float = 11.0
+@export var coyote_time: float = 0.12
+@export var jump_buffer: float = 0.12
+@export var drop_through_time: float = 0.32
+
+@export_group("Boost")
+@export var boost_speed: float = 7.50
+@export var boost_time: float = 0.19
+@export var boost_cooldown: float = 0.36
+@export var carry_time: float = 0.15
+@export var boost_iframes: float = 0.12
+@export var air_boost_max: int = 2
+
+@export_group("Defense")
+@export var parry_window: float = 0.22
+@export var parry_energy_gain: float = 15.0
+@export var guard_block_cost: float = 8.0
+@export var ring_shield_duration: float = 1.70
+@export var guard_regen_lock: float = 0.50
+@export var hurt_invuln: float = 0.75
+
+@export_group("Energy")
+@export var max_energy: float = 100.0
+@export var regen_rate: float = 18.0
+@export var guard_regen_rate: float = 9.0
+
+@export_group("Drawing & Combat")
+@export var fresh_ink_mult: float = 1.25
+@export var repeat_mult: float = 1.00
+@export var line_cost: int = 12
+@export var crescent_cost: int = 16
+@export var bridge_cost: int = 20
+@export var ring_cost: int = 25
+@export var raw_cost_min: int = 9
+@export var raw_cost_max: int = 60
+@export var line_damage: int = 38
+@export var crescent_damage: int = 32
+@export var ring_damage: int = 48
+@export var line_speed: float = 6.50
+@export var crescent_speed: float = 4.30
+@export var return_speed: float = 5.40
+@export var bridge_duration: float = 5.0
+@export var pit_damage: int = 15
