@@ -1,0 +1,107 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/stages/BossRushController.gd" id="1_rush"]
+[ext_resource type="PackedScene" path="res://scenes/player/CrescentPlayer.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scripts/visual/HeroRigSetup.gd" id="3_rig"]
+[ext_resource type="PackedScene" path="res://scenes/ui/GameHUD.tscn" id="4_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/VictoryOverlay.tscn" id="5_victory"]
+[ext_resource type="Shader" path="res://scripts/visual/ToonShader.gdshader" id="6_toon"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat_rush"]
+sky_top_color = Color(0.05, 0.08, 0.16, 1)
+sky_horizon_color = Color(0.12, 0.18, 0.32, 1)
+ground_bottom_color = Color(0.04, 0.06, 0.12, 1)
+ground_horizon_color = Color(0.12, 0.18, 0.32, 1)
+
+[sub_resource type="Sky" id="Sky_rush"]
+sky_material = SubResource("SkyMat_rush")
+
+[sub_resource type="Environment" id="Env_rush"]
+background_mode = 2
+sky = SubResource("Sky_rush")
+ambient_light_source = 3
+glow_enabled = true
+glow_bloom = 0.18
+glow_hdr_threshold = 1.05
+
+[sub_resource type="ShaderMaterial" id="Mat_deck"]
+shader = ExtResource("6_toon")
+shader_parameter/albedo_color = Color(0.94, 0.96, 0.99, 1)
+shader_parameter/shadow_tint = Color(0.42, 0.56, 0.80, 1)
+
+[sub_resource type="ShaderMaterial" id="Mat_wall"]
+shader = ExtResource("6_toon")
+shader_parameter/albedo_color = Color(0.0, 0.55, 1.0, 1)
+shader_parameter/emission_color = Color(0.0, 0.72, 1.0, 1)
+shader_parameter/emission_strength = 0.9
+
+[sub_resource type="BoxShape3D" id="BoxShape_deck"]
+size = Vector3(17.2, 0.6, 2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_deck"]
+size = Vector3(17.2, 0.6, 1.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape_wall"]
+size = Vector3(0.4, 5.5, 2.0)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wall"]
+size = Vector3(0.4, 5.5, 1.4)
+
+[node name="BossRush" type="Node3D"]
+script = ExtResource("1_rush")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_rush")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 8, 6)
+light_color = Color(1, 0.96, 0.88, 1)
+light_energy = 1.35
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 15.5)
+fov = 26.0
+
+[node name="ArenaDeck" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ArenaDeck"]
+shape = SubResource("BoxShape_deck")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ArenaDeck"]
+mesh = SubResource("BoxMesh_deck")
+surface_material_override/0 = SubResource("Mat_deck")
+
+[node name="ReflectorLeft" type="StaticBody3D" parent="." groups=["reflector_walls"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.4, 2.7, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ReflectorLeft"]
+shape = SubResource("BoxShape_wall")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ReflectorLeft"]
+mesh = SubResource("BoxMesh_wall")
+surface_material_override/0 = SubResource("Mat_wall")
+
+[node name="ReflectorRight" type="StaticBody3D" parent="." groups=["reflector_walls"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.4, 2.7, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ReflectorRight"]
+shape = SubResource("BoxShape_wall")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ReflectorRight"]
+mesh = SubResource("BoxMesh_wall")
+surface_material_override/0 = SubResource("Mat_wall")
+
+[node name="CrescentPlayer" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0.3, 0)
+
+[node name="HeroRig" type="Node3D" parent="CrescentPlayer/VisualRoot"]
+script = ExtResource("3_rig")
+
+[node name="GameHUD" parent="." instance=ExtResource("4_hud")]
+
+[node name="VictoryOverlay" parent="." instance=ExtResource("5_victory")]
+visible = false

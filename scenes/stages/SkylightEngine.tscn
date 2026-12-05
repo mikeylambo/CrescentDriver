@@ -30,10 +30,10 @@ shader_parameter/albedo_color = Color(0.95, 0.96, 0.99, 1)
 shader_parameter/shadow_tint = Color(0.42, 0.54, 0.78, 1)
 
 [sub_resource type="BoxShape3D" id="BoxShape_deck"]
-size = Vector3(16, 0.6, 2)
+size = Vector3(12.4, 0.6, 2)
 
 [sub_resource type="BoxMesh" id="BoxMesh_deck"]
-size = Vector3(16, 0.6, 1.8)
+size = Vector3(12.4, 0.6, 1.8)
 
 [node name="SkylightEngine" type="Node3D"]
 script = ExtResource("1_sky")

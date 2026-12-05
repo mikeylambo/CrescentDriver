@@ -6,8 +6,10 @@ extends Node3D
 
 const TOON_SHADER := preload("res://scripts/visual/ToonShader.gdshader")
 const ANIM_LIB_PATH := "res://assets/animations/exported-model.glb"
+const HERO_MODEL_PATH := "res://assets/models/crescent_hero.glb"
 
 var active_anim: String = "Idle_A"
+var using_meshy_model: bool = false
 var _anim_player: AnimationPlayer = null
 
 static func make_toon_mat(albedo: Color, emission: Color = Color.BLACK, emission_str: float = 0.0) -> ShaderMaterial:
@@ -34,8 +36,32 @@ static func strip_root_motion(anim: Animation, clip_name: String) -> bool:
 	return modified
 
 func _ready() -> void:
-	_build_crescent_placeholder()
+	if not try_load_meshy_model(HERO_MODEL_PATH):
+		_build_crescent_placeholder()
 	_try_load_mixamo_clips()
+
+func try_load_meshy_model(model_path: String = HERO_MODEL_PATH) -> bool:
+	if model_path == "" or not ResourceLoader.exists(model_path):
+		return false
+	var packed = load(model_path)
+	if packed == null or not (packed is PackedScene):
+		return false
+	var inst: Node = packed.instantiate()
+	if inst == null:
+		return false
+	inst.name = "MeshyHeroModel"
+	add_child(inst)
+	_apply_toon_recursive(inst)
+	using_meshy_model = true
+	return true
+
+func _apply_toon_recursive(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.material_override == null:
+			mi.material_override = make_toon_mat(Color(0.92, 0.94, 0.98))
+	for c in node.get_children():
+		_apply_toon_recursive(c)
 
 func play_anim(clip_name: String) -> void:
 	active_anim = clip_name

@@ -6,6 +6,9 @@ func _ready() -> void:
 	if gs != null and sm != null:
 		sm.load_state(gs)
 	$Center/VBox/PlayBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/DistrictSelect.tscn"))
+	var modes_btn := get_node_or_null("Center/VBox/ModesBtn") as Button
+	if modes_btn != null:
+		modes_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/ModesHub.tscn"))
 	$Center/VBox/LabBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/stages/BenchmarkRoom.tscn"))
 	$Center/VBox/QuitBtn.pressed.connect(func(): get_tree().quit())
 	focus_default()
