@@ -16,6 +16,9 @@ var is_fresh: bool = false
 var is_returning: bool = false
 var has_turned: bool = false
 var ricochet_bounces: int = 0
+var split_enabled: bool = false
+var has_split: bool = false
+var accent_color: Color = Color(0.39, 0.90, 0.96)
 var radial_radius: float = 0.24
 var radial_prev_radius: float = 0.0
 var radial_reach: float = 2.20
@@ -36,6 +39,8 @@ func setup(params: Dictionary) -> void:
 	is_fresh = bool(params.get("is_fresh", false))
 	is_returning = bool(params.get("returning", false))
 	ricochet_bounces = int(params.get("ricochet_bounces", 0))
+	split_enabled = bool(params.get("split_enabled", false))
+	accent_color = params.get("accent_color", Color(0.68, 0.98, 1.0) if is_fresh else Color(0.39, 0.90, 0.96))
 	owner_player = params.get("owner_player", null)
 	if shape_type == "circle":
 		max_life = 0.38
@@ -62,9 +67,51 @@ func try_wall_bounce(normal: Vector2) -> bool:
 	_build_visual()
 	return true
 
+func build_split_children() -> Array:
+	if has_split:
+		return []
+	has_split = true
+	var rem_life := maxf(0.25, life)
+	life = 0.0 # Deactivate parent immediately so it can NEVER double-hit on the split frame
+	var spd := maxf(1.0, vel.length())
+	var base_ang := vel.angle()
+	var small_pts := PackedVector2Array()
+	for q in pts:
+		small_pts.append(q * 0.65)
+	var child_dmg := maxi(8, int(round(float(damage) * 0.48)))
+	var out: Array = []
+	for off in [-0.32, 0.0, 0.32]:
+		var ang: float = base_ang + off
+		out.append({
+			"type": shape_type,
+			"pts": small_pts,
+			"dir": Vector2(cos(ang), -sin(ang)),
+			"speed": spd,
+			"damage": child_dmg,
+			"life": rem_life,
+			"is_fresh": false,
+			"returning": is_returning,
+			"ricochet_bounces": ricochet_bounces,
+			"split_enabled": false,
+			"accent_color": Color(0.18, 0.92, 0.56),
+			"owner_player": owner_player,
+		})
+	return out
+
 func _physics_process(delta: float) -> void:
 	life -= delta
 	if life <= 0.0:
+		queue_free()
+		return
+
+	if split_enabled and not has_split and (max_life - life) >= 0.22:
+		var specs := build_split_children()
+		if is_inside_tree() and get_parent() != null:
+			for sp in specs:
+				var child = get_script().new()
+				child.setup(sp)
+				get_parent().add_child(child)
+				child.global_position = global_position
 		queue_free()
 		return
 
@@ -149,7 +196,7 @@ func _build_visual() -> void:
 		add_child(_mesh_inst)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.84, 0.42) if shape_type == "circle" else (Color(0.68, 0.98, 1.0) if is_fresh else Color(0.39, 0.90, 0.96))
+	mat.albedo_color = Color(1.0, 0.84, 0.42) if shape_type == "circle" else accent_color
 	mat.emission_enabled = true
 	mat.emission = mat.albedo_color
 	mat.emission_energy_multiplier = 2.0 if is_fresh else 1.5

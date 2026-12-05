@@ -6,6 +6,7 @@ const GestureClassifierScript = preload("res://scripts/combat/GestureClassifier.
 const CombatResolverScript = preload("res://scripts/combat/CombatResolver.gd")
 const EnergyConstructScript = preload("res://scripts/combat/EnergyConstruct.gd")
 const ArcBridgeScript = preload("res://scripts/combat/ArcBridge.gd")
+const KineticConstructScript = preload("res://scripts/combat/KineticConstruct.gd")
 
 signal cast_executed(shape_data: Dictionary, is_fresh: bool)
 signal cast_rejected(reason: String)
@@ -44,6 +45,7 @@ var stroke_points: PackedVector2Array = PackedVector2Array()
 var last_cast_shape: Dictionary = {}
 var last_cast_facing: float = 1.0
 var safe_ledge_pos: Vector3 = Vector3.ZERO
+var pending_echoes: Array[Dictionary] = []
 var _rt_held_time: float = 0.0
 var _draw_canceled: bool = false
 var _smoothed_stick: Vector2 = Vector2.ZERO
@@ -307,6 +309,7 @@ func reset_for_sector(spawn_pos: Vector3) -> void:
 	is_drawing = false
 	is_mouse_drawing = false
 	stroke_points.clear()
+	pending_echoes.clear()
 	_update_draw_preview()
 	integrity_changed.emit(integrity)
 	energy_changed.emit(energy)
@@ -345,6 +348,16 @@ func _physics_process(delta: float) -> void:
 		if gs:
 			gs.toggle_mode()
 
+	if Input.is_action_just_pressed("rule_next"):
+		var gs := _get_gs()
+		if gs:
+			gs.cycle_rule(1)
+	elif Input.is_action_just_pressed("rule_prev"):
+		var gs := _get_gs()
+		if gs:
+			gs.cycle_rule(-1)
+
+	_process_pending_echoes(delta)
 	_handle_draw_input(delta)
 
 	var move_x := Input.get_axis("move_left", "move_right")
@@ -473,12 +486,46 @@ func _update_draw_preview() -> void:
 	im.surface_end()
 	preview.mesh = im
 
+func _process_pending_echoes(delta: float) -> void:
+	if pending_echoes.is_empty():
+		return
+	var keep: Array[Dictionary] = []
+	for e in pending_echoes:
+		e["timer"] = float(e.get("timer", 0.0)) - delta
+		if float(e["timer"]) <= 0.0:
+			_spawn_echo_construct(e)
+		else:
+			keep.append(e)
+	pending_echoes = keep
+
+func _spawn_echo_construct(echo: Dictionary) -> void:
+	if not is_inside_tree() or get_parent() == null:
+		return
+	var c := EnergyConstructScript.new()
+	c.setup(echo.get("params", {}))
+	get_parent().add_child(c)
+	c.global_position = echo.get("origin", global_position)
+	c.hit_enemy.connect(_on_construct_hit_enemy)
+
 func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 	if not is_inside_tree() or get_parent() == null:
 		return
 	var stype: String = str(shape.get("type", "line"))
 	var gs := _get_gs()
-	var ricochet := 1 if (gs and gs.ricochet_unlocked and stype in ["line", "crescent"]) else 0
+	var active_rule: String = gs.active_rule if gs else "standard"
+	var ricochet := 1 if (gs and gs.ricochet_unlocked and (active_rule == "ricochet" or active_rule == "standard") and stype in ["line", "crescent"]) else 0
+	var use_afterimage: bool = (gs != null and bool(gs.afterimage_unlocked) and active_rule == "afterimage" and is_fresh)
+	var use_split: bool = (gs != null and bool(gs.split_unlocked) and active_rule == "split" and is_fresh)
+
+	# Construct Overdrive (Tyra reward): hold construct_modifier to materialize physical terrain
+	if gs != null and gs.construct_overdrive_unlocked and Input.is_action_pressed("construct_modifier"):
+		var kc := KineticConstructScript.new()
+		var k_kind := "bounce_pad" if stype == "circle" else ("boost_ramp" if stype == "crescent" else "platform")
+		kc.setup(k_kind, facing, cfg.bridge_duration)
+		get_parent().add_child(kc)
+		kc.global_position = Vector3(global_position.x + facing * 1.15, global_position.y + 0.75, 0.0)
+		_set_anim("Spell_Simple_Shoot")
+		return
 
 	if stype == "arch":
 		var bridge := ArcBridgeScript.new()
@@ -511,7 +558,13 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 		return
 
 	var d: Vector2 = shape.get("dir", Vector2(facing, 0.0)) if stype == "line" else Vector2(facing, 0.0)
-	c.setup({
+	var accent := Color(0.68, 0.98, 1.0) if is_fresh else Color(0.39, 0.90, 0.96)
+	if use_afterimage:
+		accent = Color(1.0, 0.72, 0.22)
+	elif use_split:
+		accent = Color(0.18, 0.92, 0.56)
+	var spawn_origin := get_construct_spawn_origin(d)
+	var params := {
 		"type": stype,
 		"pts": shape.get("pts", PackedVector2Array()),
 		"dir": d,
@@ -520,11 +573,20 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 		"is_fresh": is_fresh,
 		"returning": stype == "crescent" and float(shape.get("turn", 0.0)) < 0.0,
 		"ricochet_bounces": ricochet,
+		"split_enabled": use_split,
+		"accent_color": accent,
 		"owner_player": self,
-	})
+	}
+	c.setup(params)
 	get_parent().add_child(c)
-	c.global_position = get_construct_spawn_origin(d)
+	c.global_position = spawn_origin
 	c.hit_enemy.connect(_on_construct_hit_enemy)
+	if use_afterimage:
+		var echo_params := params.duplicate(true)
+		echo_params["damage"] = maxi(10, int(round(float(final_dmg) * 0.75)))
+		echo_params["is_fresh"] = false
+		echo_params["accent_color"] = Color(1.0, 0.62, 0.0)
+		pending_echoes.append({"timer": 0.80, "origin": spawn_origin, "params": echo_params})
 	_set_anim("Spell_Simple_Shoot")
 
 func _on_construct_hit_enemy(_enemy: Node, is_radial: bool, killed: bool) -> void:

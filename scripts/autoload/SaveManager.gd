@@ -1,12 +1,17 @@
 extends Node
 
 const DEFAULT_SAVE_PATH := "user://save.json"
-const SCHEMA_VERSION := 1
+const SCHEMA_VERSION := 2
 
 func save_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
 	var payload := {
 		"version": SCHEMA_VERSION,
 		"ricochet_unlocked": bool(state.ricochet_unlocked),
+		"afterimage_unlocked": bool(state.afterimage_unlocked),
+		"split_unlocked": bool(state.split_unlocked),
+		"construct_overdrive_unlocked": bool(state.construct_overdrive_unlocked),
+		"campaign_complete": bool(state.campaign_complete),
+		"active_rule": str(state.active_rule),
 		"mode": str(state.mode),
 		"assist": str(state.assist),
 		"deadzone": float(state.deadzone),
@@ -32,6 +37,13 @@ func load_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return false
 	state.ricochet_unlocked = bool(parsed.get("ricochet_unlocked", false))
+	state.afterimage_unlocked = bool(parsed.get("afterimage_unlocked", false))
+	state.split_unlocked = bool(parsed.get("split_unlocked", false))
+	state.construct_overdrive_unlocked = bool(parsed.get("construct_overdrive_unlocked", false))
+	state.campaign_complete = bool(parsed.get("campaign_complete", false))
+	var r := str(parsed.get("active_rule", "standard"))
+	if r in ["standard", "ricochet", "afterimage", "split"]:
+		state.active_rule = r
 	var m := str(parsed.get("mode", "hybrid"))
 	if m == "hybrid" or m == "raw":
 		state.mode = m
