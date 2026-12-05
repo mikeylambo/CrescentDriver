@@ -1,0 +1,90 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/player/CrescentPlayer.tscn" id="1_player"]
+[ext_resource type="Script" path="res://scripts/visual/HeroRigSetup.gd" id="2_rig"]
+[ext_resource type="PackedScene" path="res://scenes/ui/GameHUD.tscn" id="3_hud"]
+[ext_resource type="Shader" path="res://scripts/visual/ToonShader.gdshader" id="4_toon"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat_sunline"]
+sky_top_color = Color(0.18, 0.55, 0.94, 1)
+sky_horizon_color = Color(0.68, 0.88, 0.99, 1)
+ground_bottom_color = Color(0.28, 0.45, 0.72, 1)
+ground_horizon_color = Color(0.68, 0.88, 0.99, 1)
+
+[sub_resource type="Sky" id="Sky_sunline"]
+sky_material = SubResource("SkyMat_sunline")
+
+[sub_resource type="Environment" id="Env_sunline"]
+background_mode = 2
+sky = SubResource("Sky_sunline")
+ambient_light_source = 3
+glow_enabled = true
+glow_bloom = 0.15
+glow_hdr_threshold = 1.05
+
+[sub_resource type="ShaderMaterial" id="Mat_deck"]
+shader = ExtResource("4_toon")
+shader_parameter/albedo_color = Color(0.93, 0.95, 0.98, 1)
+shader_parameter/shadow_tint = Color(0.45, 0.58, 0.78, 1)
+shader_parameter/rim_color = Color(0.35, 0.86, 1, 1)
+shader_parameter/rim_strength = 0.25
+
+[sub_resource type="BoxShape3D" id="BoxShape_floor"]
+size = Vector3(24, 0.6, 2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+size = Vector3(24, 0.6, 1.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape_plat"]
+size = Vector3(3.4, 0.22, 1.4)
+
+[node name="BenchmarkRoom" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_sunline")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 8, 6)
+light_color = Color(1, 0.98, 0.92, 1)
+light_energy = 1.25
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 14.5)
+fov = 25.0
+
+[node name="Floor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, 0)
+collision_layer = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("BoxShape_floor")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor"]
+mesh = SubResource("BoxMesh_floor")
+surface_material_override/0 = SubResource("Mat_deck")
+
+[node name="PlatformMid" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 1.6, 0)
+collision_layer = 2
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlatformMid"]
+shape = SubResource("BoxShape_plat")
+
+[node name="PlatformHigh" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.2, 2.9, 0)
+collision_layer = 2
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlatformHigh"]
+shape = SubResource("BoxShape_plat")
+
+[node name="ParallaxLayerSlots" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, -10)
+
+[node name="CrescentPlayer" parent="." instance=ExtResource("1_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0.2, 0)
+
+[node name="HeroRig" type="Node3D" parent="CrescentPlayer/VisualRoot"]
+script = ExtResource("2_rig")
+
+[node name="GameHUD" parent="." instance=ExtResource("3_hud")]
