@@ -4,11 +4,21 @@ extends Node3D
 
 const ShieldbearerScript = preload("res://scripts/enemies/EnemyShieldbearer.gd")
 const LancerScript = preload("res://scripts/enemies/EnemyLancer.gd")
+const PauseMenuScript = preload("res://scripts/ui/PauseMenu.gd")
+const ParallaxScript = preload("res://scripts/visual/ParallaxBackdrop.gd")
 
 @onready var player: Node3D = $CrescentPlayer
 @onready var hud: CanvasLayer = $GameHUD
 
 func _ready() -> void:
+	var bg := ParallaxScript.new()
+	bg.name = "LabBackdrop"
+	add_child(bg)
+	bg.configure("res://assets/textures/parallax/sunline_backdrop.png", Color(0.28, 0.36, 0.56, 1.0), -13.0)
+	var pm := PauseMenuScript.new()
+	pm.name = "PauseMenu"
+	pm.restart_scene_path = "res://scenes/stages/BenchmarkRoom.tscn"
+	add_child(pm)
 	if hud != null and player != null:
 		hud.bind_player(player)
 	var sb := ShieldbearerScript.new()

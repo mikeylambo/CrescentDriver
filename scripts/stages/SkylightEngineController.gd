@@ -102,6 +102,12 @@ func stabilize_next_ring(_used_raw: bool = false) -> void:
 	rings_stabilized = mini(4, rings_stabilized + 1)
 	if rings_stabilized - 1 < _rings.size():
 		_rings[rings_stabilized - 1].rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	var jm_ring := get_node_or_null("/root/JuiceManager") if is_inside_tree() else null
+	if jm_ring != null and jm_ring.has_method("spawn_vfx"):
+		var col := RING_COLORS[clampi(rings_stabilized - 1, 0, 3)]
+		jm_ring.spawn_vfx(Vector3(2.2, 2.6, 0.0), col, 2.4, 0.36, 10)
+		jm_ring.spawn_callout(Vector3(2.2, 2.6, 0.0), "RING %d/4 ALIGNED!" % rings_stabilized, col, 1.2)
+		jm_ring.trigger_shake(0.16, 0.16)
 	ring_stabilized.emit(rings_stabilized)
 	if hud != null:
 		hud.show_boss("THE SKYLIGHT ENGINE — %d/4 RINGS ALIGNED" % rings_stabilized, 4 - rings_stabilized, 4)
@@ -119,6 +125,9 @@ func _trigger_dawn() -> void:
 	var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 	if am != null and am.has_method("play_victory"):
 		am.play_victory(true)
+	var jm_d := get_node_or_null("/root/JuiceManager") if is_inside_tree() else null
+	if jm_d != null and jm_d.has_method("on_dawn_break"):
+		jm_d.on_dawn_break(Vector3(2.2, 2.6, 0.0))
 	if _dialogue != null and _dialogue.has_method("show_beat"):
 		_dialogue.show_beat("skylight_clear", 5.0)
 	# Shift WorldEnvironment from deep twilight to blazing golden dawn!

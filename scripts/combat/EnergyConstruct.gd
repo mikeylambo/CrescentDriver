@@ -112,6 +112,10 @@ func _physics_process(delta: float) -> void:
 	if split_enabled and not has_split and (max_life - life) >= 0.22:
 		var specs := build_split_children()
 		if is_inside_tree() and get_parent() != null:
+			var jm_sp := get_node_or_null("/root/JuiceManager")
+			if jm_sp != null and jm_sp.has_method("spawn_vfx"):
+				jm_sp.spawn_vfx(global_position, Color(0.18, 0.92, 0.56), 1.35, 0.24, 6)
+				jm_sp.spawn_callout(global_position, "SPLIT!", Color(0.28, 1.0, 0.64), 0.95)
 			for sp in specs:
 				var child = get_script().new()
 				child.setup(sp)
@@ -149,6 +153,10 @@ func _physics_process(delta: float) -> void:
 			var n3: Vector3 = hit.get("normal", Vector3.LEFT)
 			if try_wall_bounce(Vector2(n3.x, n3.y)):
 				next_pos = hit.get("position", next_pos) + n3 * 0.05
+				var jm_ric := get_node_or_null("/root/JuiceManager")
+				if jm_ric != null and jm_ric.has_method("spawn_vfx"):
+					jm_ric.spawn_vfx(next_pos, Color(0.0, 0.65, 1.0), 1.25, 0.22, 6)
+					jm_ric.spawn_callout(next_pos, "RICOCHET!", Color(0.35, 0.85, 1.0), 0.95)
 
 	global_position = Vector3(next_pos.x, next_pos.y, 0.0)
 	_check_polyline_hits()
@@ -168,6 +176,12 @@ func _check_radial_hits() -> void:
 			if enemy.has_method("take_hit"):
 				var killed: bool = enemy.take_hit(damage, pos2, 3.0, true)
 				hit_enemy.emit(enemy, true, killed)
+				var jm_r := get_node_or_null("/root/JuiceManager")
+				if jm_r != null and jm_r.has_method("on_impact"):
+					jm_r.on_impact(enemy.global_position, damage, is_fresh, shape_type == "raw", "KO!" if killed else "")
+				var am_r := get_node_or_null("/root/AudioManager")
+				if am_r != null and am_r.has_method("play_hit"):
+					am_r.play_hit(killed or is_fresh)
 
 func _check_polyline_hits() -> void:
 	if not is_inside_tree() or pts.size() < 2:
@@ -184,6 +198,12 @@ func _check_polyline_hits() -> void:
 			if enemy.has_method("take_hit"):
 				var killed: bool = enemy.take_hit(damage, impact, 1.2 if is_fresh else 0.6, false)
 				hit_enemy.emit(enemy, false, killed)
+				var jm_p := get_node_or_null("/root/JuiceManager")
+				if jm_p != null and jm_p.has_method("on_impact"):
+					jm_p.on_impact(Vector3(impact.x, impact.y, 0.0), damage, is_fresh, shape_type == "raw", "KO!" if killed else "")
+				var am_p := get_node_or_null("/root/AudioManager")
+				if am_p != null and am_p.has_method("play_hit"):
+					am_p.play_hit(killed or is_fresh)
 
 func _closest_hit_point(target: Vector2, origin: Vector2, radius: float) -> Vector2:
 	for i in range(1, pts.size()):

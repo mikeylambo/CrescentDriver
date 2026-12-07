@@ -11,6 +11,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 GameState="*res://scripts/autoload/GameState.gd"
 SaveManager="*res://scripts/autoload/SaveManager.gd"
 AudioManager="*res://scripts/autoload/AudioManager.gd"
+JuiceManager="*res://scripts/autoload/JuiceManager.gd"
 
 [display]
 window/size/viewport_width=1280

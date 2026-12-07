@@ -67,6 +67,9 @@ func _ready() -> void:
 func _get_audio() -> Node:
 	return get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 
+func _get_juice() -> Node:
+	return get_node_or_null("/root/JuiceManager") if is_inside_tree() else null
+
 func _get_gs() -> Node:
 	return get_node_or_null("/root/GameState") if is_inside_tree() else null
 
@@ -181,6 +184,9 @@ func start_boost(input_dir: Vector2, on_ground: bool) -> bool:
 	var am := _get_audio()
 	if am != null and am.has_method("play_boost"):
 		am.play_boost()
+	var jm := _get_juice()
+	if jm != null and jm.has_method("on_boost"):
+		jm.on_boost(global_position if is_inside_tree() else position)
 	_set_anim("Shield_Dash_RM" if ring_shield_timer > 0.0 else "Flying_Forward_Super")
 	return true
 
@@ -221,6 +227,9 @@ func try_cast_stroke(points: PackedVector2Array, mode: String, is_fresh: bool, i
 	if am != null:
 		if str(shape.get("type", "")) == "circle" and am.has_method("play_radial_burst"):
 			am.play_radial_burst()
+			var jm_rb := _get_juice()
+			if jm_rb != null and jm_rb.has_method("on_radial_burst"):
+				jm_rb.on_radial_burst(global_position if is_inside_tree() else position)
 		elif am.has_method("play_cast"):
 			am.play_cast(is_fresh, bool(shape.get("is_raw", false)))
 	cast_executed.emit(shape, is_fresh)
@@ -289,6 +298,9 @@ func receive_hit(hit_kind: String, damage: int, attacker: Node = null) -> Dictio
 		var am_p := _get_audio()
 		if am_p != null and am_p.has_method("play_parry"):
 			am_p.play_parry()
+		var jm_p := _get_juice()
+		if jm_p != null and jm_p.has_method("on_parry"):
+			jm_p.on_parry(global_position if is_inside_tree() else position)
 		_set_anim("Defend")
 		if res.get("stagger_attacker", false) and attacker != null and attacker.has_method("on_parried"):
 			attacker.on_parried(global_position if is_inside_tree() else position)
@@ -313,6 +325,9 @@ func apply_damage(amount: int) -> void:
 	var am_h := _get_audio()
 	if am_h != null and am_h.has_method("play_hit"):
 		am_h.play_hit(amount >= 15)
+	var jm_h := _get_juice()
+	if jm_h != null and jm_h.has_method("on_player_hurt"):
+		jm_h.on_player_hurt(global_position if is_inside_tree() else position, amount)
 	_set_anim("Hit_Knockback")
 	if integrity <= 0:
 		_set_anim("Death_A")

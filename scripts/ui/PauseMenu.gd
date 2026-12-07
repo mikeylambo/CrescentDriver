@@ -216,4 +216,6 @@ func _on_restart() -> void:
 func _on_hub() -> void:
 	close_menu()
 	if is_inside_tree():
-		get_tree().change_scene_to_file("res://scenes/ui/DistrictSelect.tscn")
+		var gs := get_node_or_null("/root/GameState")
+		var target := "res://scenes/ui/ModesHub.tscn" if (gs != null and "run_mode" in gs and str(gs.run_mode) != "story") else "res://scenes/ui/DistrictSelect.tscn"
+		get_tree().change_scene_to_file(target)

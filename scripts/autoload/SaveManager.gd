@@ -32,6 +32,10 @@ func save_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
 	f.close()
 	return true
 
+func _safe_float(dict: Dictionary, key: String, fallback: float) -> float:
+	var v = dict.get(key, fallback)
+	return float(v) if typeof(v) in [TYPE_FLOAT, TYPE_INT] else fallback
+
 func load_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
 	if not FileAccess.file_exists(path):
 		return false
@@ -57,17 +61,14 @@ func load_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
 	var a := str(parsed.get("assist", "high"))
 	if a in ["high", "mid", "low"]:
 		state.assist = a
-	state.deadzone = clampf(float(parsed.get("deadzone", 0.30)), 0.15, 0.55)
+	state.deadzone = clampf(_safe_float(parsed, "deadzone", 0.30), 0.15, 0.55)
 	state.reduce_flashes = bool(parsed.get("reduce_flashes", false))
 	state.reduce_shake = bool(parsed.get("reduce_shake", false))
 	state.haptics_enabled = bool(parsed.get("haptics_enabled", true))
 	state.infinite_energy = bool(parsed.get("infinite_energy", false))
-	state.sfx_volume = clampf(float(parsed.get("sfx_volume", 0.80)), 0.0, 1.0)
-	state.music_volume = clampf(float(parsed.get("music_volume", 0.45)), 0.0, 1.0)
-	if typeof(parsed.get("best_times", {})) == TYPE_DICTIONARY:
-		state.best_times = parsed.get("best_times", {}).duplicate(true)
-	if typeof(parsed.get("best_style_scores", {})) == TYPE_DICTIONARY:
-		state.best_style_scores = parsed.get("best_style_scores", {}).duplicate(true)
-	if typeof(parsed.get("best_ranks", {})) == TYPE_DICTIONARY:
-		state.best_ranks = parsed.get("best_ranks", {}).duplicate(true)
+	state.sfx_volume = clampf(_safe_float(parsed, "sfx_volume", 0.80), 0.0, 1.0)
+	state.music_volume = clampf(_safe_float(parsed, "music_volume", 0.45), 0.0, 1.0)
+	state.best_times = parsed.get("best_times", {}).duplicate(true) if typeof(parsed.get("best_times", null)) == TYPE_DICTIONARY else {}
+	state.best_style_scores = parsed.get("best_style_scores", {}).duplicate(true) if typeof(parsed.get("best_style_scores", null)) == TYPE_DICTIONARY else {}
+	state.best_ranks = parsed.get("best_ranks", {}).duplicate(true) if typeof(parsed.get("best_ranks", null)) == TYPE_DICTIONARY else {}
 	return true

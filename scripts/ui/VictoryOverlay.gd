@@ -5,7 +5,11 @@ var replay_scene_path: String = "res://scenes/stages/SunlineSkyway.tscn"
 func _ready() -> void:
 	$Center/Panel/VBox/ReplayBtn.pressed.connect(func(): get_tree().change_scene_to_file(replay_scene_path))
 	$Center/Panel/VBox/LabBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/stages/BenchmarkRoom.tscn"))
-	$Center/Panel/VBox/TitleBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/DistrictSelect.tscn"))
+	$Center/Panel/VBox/TitleBtn.pressed.connect(func():
+		var gs := get_node_or_null("/root/GameState")
+		var target := "res://scenes/ui/ModesHub.tscn" if (gs != null and "run_mode" in gs and str(gs.run_mode) != "story") else "res://scenes/ui/DistrictSelect.tscn"
+		get_tree().change_scene_to_file(target)
+	)
 	if visible:
 		focus_default()
 

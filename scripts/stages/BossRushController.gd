@@ -122,6 +122,9 @@ func start_round(idx: int) -> void:
 			var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 			if am != null and am.has_method("play_boss_phase_break"):
 				am.play_boss_phase_break()
+			var jm := get_node_or_null("/root/JuiceManager") if is_inside_tree() else null
+			if jm != null and jm.has_method("on_boss_phase_break") and is_instance_valid(boss):
+				jm.on_boss_phase_break(boss.global_position, Color(1.0, 0.72, 0.20))
 		)
 	if boss.has_signal("hp_changed") and hud != null:
 		boss.hp_changed.connect(func(hp: int, mhp: int): hud.show_boss(title, hp, mhp))
