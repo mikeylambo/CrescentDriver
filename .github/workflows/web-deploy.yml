@@ -71,6 +71,9 @@ jobs:
           test -s build/web/index.pck && test -s build/web/index.wasm
           ls -la build/web
 
+      - name: Smoke-test the exported package
+        run: ~/godot/godot --headless --main-pack build/web/index.pck --script res://scripts/debug/ExportSmoke.gd
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
