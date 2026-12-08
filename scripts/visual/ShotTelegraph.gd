@@ -24,6 +24,10 @@ func _ready() -> void:
 	hide()
 
 func aim(direction: Vector2, progress: float) -> void:
+	if not visible:
+		var audio := get_node_or_null("/root/AudioManager")
+		if audio != null and audio.has_method("play_shot_warning"):
+			audio.play_shot_warning()
 	var origin := global_position
 	var endpoint := origin + Vector3(direction.x, direction.y, 0.0) * 12.0
 	var query := PhysicsRayQueryParameters3D.create(origin, endpoint, 1)

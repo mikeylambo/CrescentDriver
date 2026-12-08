@@ -14,6 +14,7 @@ const PatternTrackerScript = preload("res://scripts/boss/PatternTracker.gd")
 const ParallaxScript = preload("res://scripts/visual/ParallaxBackdrop.gd")
 const DialogueScript = preload("res://scripts/ui/DialogueBanner.gd")
 const PauseMenuScript = preload("res://scripts/ui/PauseMenu.gd")
+const DistrictTransferDeck = preload("res://scripts/stages/DistrictTransferDeck.gd")
 const RunMetricsScript = preload("res://scripts/combat/RunMetrics.gd")
 
 const ZipporaScene = preload("res://scenes/boss/ZipporaBoss.tscn")
@@ -191,6 +192,17 @@ func _spawn_sector_content() -> void:
 				_spawn_enemy(BumperScript, Vector3(3.8, 0.4, 0.0))
 				_spawn_enemy(LancerScript, Vector3(3.6, 2.84, 0.0))
 		2:
+			var transfer := DistrictTransferDeck.new()
+			transfer.district_id = district_id
+			_active_entities.add_child(transfer)
+			if _dialogue != null:
+				match district_id:
+					"pendulum":
+						_dialogue.show_custom("PENDULUM WORKS", "Board the swing at its low point; jump on the rise.", 3.2)
+					"canopy":
+						_dialogue.show_custom("CANOPY TERRACES", "Catch the prism lift as it rises toward the upper deck.", 3.2)
+					"keystone":
+						_dialogue.show_custom("KEYSTONE HEIGHTS", "The hardlight deck pauses at each dock. Use the wait to line up your next boost.", 3.2)
 			_spawn_enemy(GliderScript, Vector3(0.0, 2.6, 0.0))
 			_spawn_enemy(SwarmletScript if district_id == "pendulum" else (TetherScript if district_id == "canopy" else DrafterScript), Vector3(3.2, 2.8, 0.0))
 		3:
@@ -198,8 +210,8 @@ func _spawn_sector_content() -> void:
 			var boss_scene: PackedScene = ZipporaScene if district_id == "pendulum" else (HectorScene if district_id == "canopy" else TyraScene)
 			var title := "ZIPPORA — PENDULUM WORKS" if district_id == "pendulum" else ("HECTOR — CANOPY TERRACES" if district_id == "canopy" else "TYRA — KEYSTONE HEIGHTS")
 			var boss: Node3D = boss_scene.instantiate()
-			_active_entities.add_child(boss)
 			boss.position = Vector3(3.6, 1.8, 0.0)
+			_active_entities.add_child(boss)
 			if boss.has_signal("phase_changed"):
 				boss.phase_changed.connect(func(_ph: int):
 					if "adaptation" in boss:
@@ -224,8 +236,8 @@ func _spawn_sector_content() -> void:
 
 func _spawn_enemy(script_res: Script, pos: Vector3) -> Node:
 	var e: Node3D = script_res.new()
-	_active_entities.add_child(e)
 	e.position = pos
+	_active_entities.add_child(e)
 	if e.has_signal("defeated"):
 		e.defeated.connect(_on_enemy_defeated)
 	return e

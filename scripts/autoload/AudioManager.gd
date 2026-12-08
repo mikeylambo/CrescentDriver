@@ -100,6 +100,9 @@ func play_hit(heavy: bool = false) -> void:
 	play_sfx("hit_heavy" if heavy else "hit_light", false)
 	trigger_haptic(0.35 if heavy else 0.15, 0.30 if heavy else 0.08, 0.09)
 
+func play_shot_warning() -> void:
+	play_sfx("shot_warning")
+
 func play_boss_phase_break() -> void:
 	play_sfx("boss_phase", true)
 	trigger_haptic(0.50, 0.70, 0.22)
@@ -134,6 +137,7 @@ func _build_sfx_bank() -> void:
 	_streams["radial_burst"] = _synth_chord([110.0, 220.0, 659.25, 1046.5], 0.28, 0.48)
 	_streams["hit_light"] = _synth_sweep(340.0, 140.0, 0.08, 0.32, 0.18)
 	_streams["hit_heavy"] = _synth_sweep(220.0, 65.0, 0.16, 0.46, 0.25)
+	_streams["shot_warning"] = _synth_chord([1174.66, 1567.98], 0.11, 0.16)
 	_streams["boss_phase"] = _synth_chord([146.83, 220.0, 293.66, 440.0], 0.42, 0.46)
 	_streams["victory"] = _synth_arpeggio([523.25, 659.25, 783.99, 1046.5], 0.10, 0.38)
 	_streams["dawn"] = _synth_arpeggio([440.0, 554.37, 659.25, 880.0, 1108.73], 0.12, 0.42)
