@@ -67,13 +67,12 @@ func _dress() -> void:
 	_card_style.bg_color = Color(0.03, 0.07, 0.15)
 	_card_style.set_border_width_all(5)
 	_card_style.border_width_left = 12
-	_card_style.skew = Vector2(0.08, 0)
 	_card_style.shadow_color = Color(0, 0, 0, 0.45)
 	_card_style.shadow_size = 18
-	_card_style.content_margin_left = 12
-	_card_style.content_margin_right = 6
-	_card_style.content_margin_top = 6
-	_card_style.content_margin_bottom = 6
+	_card_style.content_margin_left = 14
+	_card_style.content_margin_right = 7
+	_card_style.content_margin_top = 7
+	_card_style.content_margin_bottom = 7
 	_card.add_theme_stylebox_override("panel", _card_style)
 	add_child(_card)
 	_portrait = TextureRect.new()
@@ -101,6 +100,7 @@ func _dress() -> void:
 	_district_lbl.add_theme_font_size_override("font_size", 18)
 	add_child(_district_lbl)
 	$Center/VBox/UnlockBtn.text = "LAB: UNLOCK ALL RULES + FINALE"
+	$Center/VBox/UnlockBtn.visible = OS.is_debug_build()  # dev shortcut; hidden from playtesters
 	$Center/VBox/BackBtn.text = "BACK"
 	MenuKit.dress_menu(self, "Center", 0.48)
 	for key in PREVIEW:

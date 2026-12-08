@@ -258,6 +258,17 @@ func _build_ui() -> void:
 	vb.add_child(test_btn)
 	vb.move_child(test_btn, replay.get_index() + 1)
 
+	var report_btn := Button.new()
+	report_btn.name = "CopyReportBtn"
+	report_btn.text = "Copy Playtest Report"
+	report_btn.pressed.connect(func():
+		var pl := get_node_or_null("/root/PlaytestLog")
+		if pl != null:
+			DisplayServer.clipboard_set(pl.report())
+			report_btn.text = "Copied! Paste it to the dev")
+	vb.add_child(report_btn)
+	vb.move_child(report_btn, test_btn.get_index() + 1)
+
 	_tester = InputTesterScript.new()
 	_tester.visible = false
 	center.add_child(_tester)
