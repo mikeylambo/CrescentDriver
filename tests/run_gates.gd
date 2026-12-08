@@ -4,6 +4,8 @@ var _passed := 0
 var _failed := 0
 
 func _initialize() -> void:
+	# One frame first so in-tree suites (e.g. boss attacks) can add nodes to a live root.
+	await process_frame
 	print("=== CRESCENT DRIVER GATES ===")
 	_run_task1_tests()
 	_run_suite_file("res://tests/test_gesture_classifier.gd")
@@ -17,6 +19,7 @@ func _initialize() -> void:
 	_run_suite_file("res://tests/test_phase3_depth.gd")
 	_run_suite_file("res://tests/test_full_enemies.gd")
 	_run_suite_file("res://tests/test_sibling_bosses.gd")
+	_run_suite_file("res://tests/test_boss_attacks.gd")
 	_run_suite_file("res://tests/test_campaign_flow.gd")
 	_run_suite_file("res://tests/test_phase34_review_fixes.gd")
 	_run_suite_file("res://tests/test_phase5_presentation.gd")

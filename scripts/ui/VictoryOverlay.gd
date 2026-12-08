@@ -36,6 +36,13 @@ func configure(heading: String, unlock_note: String, replay_scene: String) -> vo
 	var rbtn := get_node_or_null("Center/Panel/VBox/ReplayBtn") as Button
 	if rbtn != null:
 		rbtn.text = "Replay Stage"
+	var lab := get_node_or_null("Center/Panel/VBox/LabBtn") as Button
+	if lab != null:
+		var rule := "Ricochet"
+		for r in ["Afterimage", "Split", "Construct Overdrive"]:
+			if unlock_note.to_upper().contains(r.to_upper() + " UNLOCKED"):
+				rule = r
+		lab.text = "Test %s in Driver Lab" % rule
 	var tbtn := get_node_or_null("Center/Panel/VBox/TitleBtn") as Button
 	if tbtn != null:
 		tbtn.text = "District Select"

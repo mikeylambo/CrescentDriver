@@ -114,7 +114,10 @@ func start_round(idx: int) -> void:
 	var title: String = str(entry["title"])
 	var boss: Node3D = boss_scene.instantiate()
 	_active_entities.add_child(boss)
-	boss.position = Vector3(3.6, 1.8, 0.0)
+	boss.position = Vector3(1.6, 1.5, 0.0)
+	# home_pos is captured in _ready (at the origin); set it to the real spawn so the boss circles its
+	# mark instead of dipping through the deck. 1.5 m keeps feet above the floor for every y_amp.
+	boss.home_pos = boss.position
 	if boss.has_signal("phase_changed"):
 		boss.phase_changed.connect(func(_ph: int):
 			if "adaptation" in boss:

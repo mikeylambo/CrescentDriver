@@ -131,7 +131,10 @@ func load_sector(index: int) -> void:
 		3: # Kanon's Deck — 2-phase boss duel
 			var kanon: Node3D = KanonScene.instantiate()
 			_active_entities.add_child(kanon)
-			kanon.position = Vector3(3.6, 1.8, 0.0)
+			kanon.position = Vector3(1.6, 1.5, 0.0)
+			# home_pos is captured in _ready (at the origin); set it to the real spawn so the boss circles its
+			# mark instead of dipping through the deck. 1.5 m keeps feet above the floor for every y_amp.
+			kanon.home_pos = kanon.position
 			if kanon.has_signal("hp_changed") and hud != null:
 				kanon.hp_changed.connect(func(hp: int, mhp: int): hud.show_boss("KANON — SUNLINE SKYWAY", hp, mhp))
 			if kanon.has_signal("phase_changed"):

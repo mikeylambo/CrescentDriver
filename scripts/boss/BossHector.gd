@@ -121,7 +121,10 @@ func _physics_process(delta: float) -> void:
 		if _attack_timer <= 0.0:
 			var base := Vector2(p.global_position.x - global_position.x, (p.global_position.y + 0.46) - global_position.y).normalized()
 			var base_ang := atan2(base.y, base.x)
-			var spread: Array[float] = [-0.48, -0.24, 0.0, 0.24, 0.48] if phase == 2 else [-0.30, 0.0, 0.30]
+			# Typed arrays can't take a ternary of untyped literals (the volley crashed every shot).
+			var spread: Array[float] = [-0.30, 0.0, 0.30]
+			if phase == 2:
+				spread = [-0.48, -0.24, 0.0, 0.24, 0.48]
 			for off in spread:
 				var a := base_ang + off
 				_fire_projectile(Vector2(cos(a), sin(a)), 2.8, 12, Color(0.0, 0.88, 0.52))

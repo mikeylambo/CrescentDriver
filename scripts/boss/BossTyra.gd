@@ -121,7 +121,9 @@ func _physics_process(delta: float) -> void:
 		if _attack_timer <= 0.0:
 			var base := Vector2(p.global_position.x - global_position.x, (p.global_position.y + 0.46) - global_position.y).normalized()
 			var base_ang := atan2(base.y, base.x)
-			var spread: Array[float] = [-0.35, 0.0, 0.35] if phase == 2 else [-0.18, 0.18]
+			var spread: Array[float] = [-0.18, 0.18]
+			if phase == 2:
+				spread = [-0.35, 0.0, 0.35]
 			for off in spread:
 				var a: float = base_ang + off
 				_fire_projectile(Vector2(cos(a), sin(a)), 2.9, 14, Color(0.62, 0.32, 1.0))
