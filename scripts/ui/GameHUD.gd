@@ -4,6 +4,8 @@ extends CanvasLayer
 ## Features: styled Integrity/Energy bars, Air Boost thruster pips, color-coded Sibling Rule badge,
 ## lagging Boss HP chip-drain bar, live DMC-style Combat Rank badge, and auto-switching Controller/KB glyphs.
 
+const CrescentStatusHUD = preload("res://scripts/ui/CrescentStatusHUD.gd")
+
 const KineticThemeScript = preload("res://scripts/ui/KineticTheme.gd")
 
 @onready var hp_bar: ProgressBar = $Root/TopLeft/IntegrityBar
@@ -20,8 +22,7 @@ var _run_label: Label = null
 var _glyph_label: Label = null
 var _style_badge: Label = null
 var _boss_lag_bar: ProgressBar = null
-var _air_rings: Control
-var _air_charges := 2
+var _status_hud: Control
 var _rule_badge: Label
 
 var style_points: float = 0.0
@@ -47,13 +48,6 @@ func _ready() -> void:
 		st.input_device_changed.connect(_on_device_changed)
 
 	_ensure_extra_hud()
-	if boost_label != null:
-		boost_label.text = "AIR"
-		_air_rings = Control.new()
-		_air_rings.position = Vector2(37, 0)
-		_air_rings.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		boost_label.add_child(_air_rings)
-		_air_rings.draw.connect(_draw_air_rings)
 	_build_gameplay_hud()
 	_refresh_status_label()
 
@@ -204,43 +198,30 @@ func hide_boss() -> void:
 	if boss_box != null:
 		boss_box.visible = false
 
-func _on_hp(v: int) -> void:
+func _on_hp(value: int) -> void:
 	if hp_bar:
-		hp_bar.value = v
+		hp_bar.value = value
+	if _status_hud:
+		_status_hud.integrity_ratio = clampf(float(value) / maxf(hp_bar.max_value, 1), 0, 1)
+		_status_hud.queue_redraw()
 
-func _on_energy(v: float) -> void:
+func _on_energy(value: float) -> void:
 	if energy_bar:
-		energy_bar.value = v
+		energy_bar.value = value
+	if _status_hud:
+		_status_hud.energy_ratio = clampf(value / maxf(energy_bar.max_value, 1), 0, 1)
+		_status_hud.queue_redraw()
 
 func _on_boosts(count: int) -> void:
-	_air_charges = clampi(count, 0, 2)
-	if _air_rings != null:
-		_air_rings.queue_redraw()
+	if _status_hud:
+		_status_hud.air_charges = clampi(count, 0, 2)
+		_status_hud.queue_redraw()
 
 func _build_gameplay_hud() -> void:
-	var left := $Root/TopLeft as Control
-	left.position = Vector2(141, 37)
-	for index in range(2):
-		var meter := Label.new()
-		meter.position = Vector2(111, 37 + 22 * index)
-		meter.text = "HP" if index == 0 else "EN"
-		meter.add_theme_font_size_override("font_size", 12)
-		$Root.add_child(meter)
-	var portrait := TextureRect.new()
-	portrait.position = Vector2(22, 17)
-	portrait.size = Vector2(76, 76)
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var portrait_path := "res://assets/textures/ui/crescent-portrait.webp"
-	if ResourceLoader.exists(portrait_path):
-		portrait.texture = load(portrait_path)
-	$Root.add_child(portrait)
-
-	var title := Label.new()
-	title.position = Vector2(111, 13)
-	title.text = "CRESCENT DRIVER"
-	title.add_theme_font_size_override("font_size", 17)
-	$Root.add_child(title)
+	$Root/TopLeft.hide()
+	_status_hud = CrescentStatusHUD.new()
+	_status_hud.position = Vector2(12, 8)
+	$Root.add_child(_status_hud)
 
 	var rule_panel := PanelContainer.new()
 	rule_panel.anchor_left = 1.0
@@ -260,36 +241,6 @@ func _build_gameplay_hud() -> void:
 	_run_label.offset_bottom = 66
 	_style_badge.offset_top = 68
 	_style_badge.offset_bottom = 90
-	KineticThemeScript.style_progress_bar(hp_bar, Color("#a5e833"), Color("#526e25"))
-	KineticThemeScript.style_progress_bar(energy_bar, Color("#1be5fa"), Color("#388297"))
-	var bezel := Control.new()
-	bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	$Root.add_child(bezel)
-	$Root.move_child(bezel, 0)
-	bezel.draw.connect(func():
-		var points := PackedVector2Array([Vector2(21, 9), Vector2(410, 9), Vector2(427, 25),
-			Vector2(410, 105), Vector2(21, 105), Vector2(8, 91), Vector2(8, 24)])
-		bezel.draw_colored_polygon(points, Color(0.03, 0.08, 0.18, 0.95))
-		points.append(points[0])
-		bezel.draw_polyline(points, Color("#69e8ff"), 2.0, true))
-	for bar in [hp_bar, energy_bar]:
-		var dividers := Control.new()
-		dividers.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.add_child(dividers)
-		dividers.draw.connect(func():
-			for segment in range(1, 10):
-				var x: float = bar.size.x * float(segment) / 10.0
-				dividers.draw_line(Vector2(x + 2, 2), Vector2(x - 2, bar.size.y - 2), Color(0.04, 0.09, 0.18, 0.80), 1.5, true))
-		bar.resized.connect(dividers.queue_redraw)
-	if _air_rings != null:
-		_air_rings.queue_redraw()
-
-func _draw_air_rings() -> void:
-	for i in range(2):
-		var center := Vector2(9 + 20 * i, 11)
-		var color := Color(1.0, 0.76, 0.24) if i < _air_charges else Color(0.48, 0.53, 0.62)
-		_air_rings.draw_polyline(PackedVector2Array([center + Vector2(-4, -5), center + Vector2(2, 0),
-			center + Vector2(-4, 5)]), color, 2.8, true)
 
 func _on_mode_changed(new_mode: String) -> void:
 	_last_status = "%s MODE · Ready" % new_mode.to_upper()
