@@ -54,9 +54,8 @@ func apply_preset(id: String) -> void:
 			_quad = mi
 			_mat = mi.material_override as ShaderMaterial
 			texture_path = str(d.get("texture", ""))
-			twilight_tint = daylight_haze(d.get("mood", Color.WHITE))
+			twilight_tint = Color.WHITE
 			parallax_depth = float(d.get("depth", -13.0))
-			_apply_texture_and_tint()
 	_apply_calm(true)
 
 func _clear() -> void:
@@ -90,14 +89,21 @@ func _add_layer(d: Dictionary) -> MeshInstance3D:
 		m.set_shader_parameter("skyline_height", float(d["height"]))
 	if d.has("lights"):
 		m.set_shader_parameter("lights", float(d["lights"]))
-	if int(d.get("mode", 0)) == 0 and d.has("texture") and not bool(d.get("art", false)):
+	var tex_size := Vector2(1, 1)
+	if int(d.get("mode", 0)) == 0 and d.has("texture"):
 		var t := _load_tex(str(d["texture"]))
 		if t != null:
 			m.set_shader_parameter("albedo_texture", t)
 			m.set_shader_parameter("use_texture", true)
+			tex_size = Vector2(t.get_width(), t.get_height())
+	var fit := str(d.get("fit", ""))
+	if fit != "":
+		qm.size = Vector2.ONE   # sized via node scale from the live camera (see _layout)
 	mi.material_override = m
 	add_child(mi)
-	_layers.append({"node": mi, "mat": m, "follow": float(d.get("follow", 0.35)), "x0": 0.0})
+	_layers.append({"node": mi, "mat": m, "follow": float(d.get("follow", 0.35)), "x0": 0.0,
+		"fit": fit, "tex": tex_size, "depth": float(d.get("depth", -13.0)),
+		"width_frac": float(d.get("width_frac", 1.0)), "lift": float(d.get("lift", 0.0))})
 	return mi
 
 func _build_single() -> void:
@@ -134,14 +140,54 @@ func _apply_texture_and_tint() -> void:
 		_quad.position.z = parallax_depth
 
 func brighten_for_dawn() -> void:
+	if preset_id != "":
+		# Layered art: warm every layer toward sunrise, keep them opaque.
+		for l in _layers:
+			(l["mat"] as ShaderMaterial).set_shader_parameter("tint", Color(1.0, 0.94, 0.84, 1.0))
+		return
 	if _mat != null:
 		# Semi-translucent warm dawn glaze so the golden sky behind shines through.
 		_mat.set_shader_parameter("tint", Color(1.0, 0.96, 0.88, 0.42))
 
 func update_parallax(camera_x: float) -> void:
 	for l in _layers:
+		if str(l.get("fit", "")) != "":
+			continue   # camera-fitted layers follow the camera themselves (_layout)
 		var n: Node3D = l["node"]
 		n.position.x = _base_x + camera_x * float(l["follow"])
+
+## Size and place camera-fitted layers from the live camera so every resolution frames the art
+## the same way; horizontal parallax scrolls the repeating texture rather than the quad.
+func _layout() -> void:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var aspect := vp.x / maxf(1.0, vp.y)
+	var cp := to_local(cam.global_position)
+	for l in _layers:
+		var fit := str(l.get("fit", ""))
+		if fit == "":
+			continue
+		var n: Node3D = l["node"]
+		var depth := float(l["depth"])
+		var dist := maxf(0.5, cp.z - depth)
+		var vh := cam.size if cam.projection == Camera3D.PROJECTION_ORTHOGONAL else 2.0 * dist * tan(deg_to_rad(cam.fov) * 0.5)
+		var vw := vh * aspect
+		var m: ShaderMaterial = l["mat"]
+		if fit == "fill":
+			n.scale = Vector3(vw * 1.08, vh * 1.08, 1)
+			n.position = Vector3(cp.x, cp.y, depth)
+			m.set_shader_parameter("uv_scale", Vector2.ONE)
+			continue
+		var tex: Vector2 = l["tex"]
+		var tile_w := vw * float(l["width_frac"])
+		var tile_h := tile_w * tex.y / maxf(1.0, tex.x)
+		var quad_w := vw * 1.1
+		n.scale = Vector3(quad_w, tile_h, 1)
+		n.position = Vector3(cp.x, cp.y - vh * 0.5 + float(l["lift"]) * vh + tile_h * 0.5, depth)
+		m.set_shader_parameter("uv_scale", Vector2(quad_w / tile_w, 1.0))
+		m.set_shader_parameter("uv_offset", Vector2(cp.x * (1.0 - float(l["follow"])) / tile_w - quad_w / tile_w * 0.5, 0.0))
 
 ## Settings → "Calm Backdrop" (GameState.calm_backdrop). Eases in/out so toggling mid-run is smooth.
 static func calm_enabled() -> bool:
@@ -159,3 +205,4 @@ func _apply_calm(snap: bool, delta: float = 0.0) -> void:
 
 func _process(delta: float) -> void:
 	_apply_calm(false, delta)
+	_layout()

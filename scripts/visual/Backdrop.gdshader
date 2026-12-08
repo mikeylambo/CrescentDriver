@@ -10,6 +10,8 @@ uniform sampler2D albedo_texture : source_color, filter_linear_mipmap, repeat_en
 uniform bool use_texture = true;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform vec2 uv_drift = vec2(0.0);
+uniform vec2 uv_scale = vec2(1.0);
+uniform vec2 uv_offset = vec2(0.0);
 uniform float calm : hint_range(0.0, 1.0) = 1.0;
 uniform float layer_calm = 1.0;
 uniform float calm_desat = 0.45;
@@ -26,7 +28,7 @@ uniform float lights = 0.6;
 float hash(float n) { return fract(sin(n * 127.1 + seed * 311.7) * 43758.5453); }
 
 void fragment() {
-	vec2 uv = UV + uv_drift * TIME;
+	vec2 uv = UV * uv_scale + uv_offset + uv_drift * TIME;
 	vec4 c;
 	if (mode == 1) {
 		c = mix(sky_top, sky_bottom, smoothstep(0.0, 1.0, UV.y));

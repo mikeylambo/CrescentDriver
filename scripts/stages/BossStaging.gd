@@ -112,7 +112,7 @@ func _draw_card() -> void:
 	var nw := _font.get_string_size(name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	_card.draw_string_outline(_font, Vector2(nx - nw * 0.5, y + 70), name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0.01, 0.02, 0.05, a))
 	_card.draw_string(_font, Vector2(nx - nw * 0.5, y + 70), name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.96, 0.98, 1.0, a))
-	var sub := "%s  ·  %s" % [str(spec[1]), str(spec[2])]
+	var sub := str(spec[1])  # district only; character titles wait on the story map
 	var sfs := 17
 	var sw := _font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x
 	var sx := vp.x * 0.5 + lerpf(-160.0, 0.0, ease(clampf((t - 0.18) / 0.4, 0.0, 1.0), -2.4)) + tout * 200.0
