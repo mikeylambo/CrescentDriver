@@ -22,6 +22,12 @@ var _pause_menu: CanvasLayer = null
 var _run_metrics = RunMetricsScript.new()
 var _last_hp: int = 100
 
+const EXIT_X := 6.8
+const EXIT_LOCKED := Color(0.85, 0.37, 0.10)
+const EXIT_OPEN := Color(0.25, 0.95, 0.82)
+
+var _exit_material: StandardMaterial3D
+
 @onready var player: Node3D = $CrescentPlayer
 @onready var hud: CanvasLayer = $GameHUD
 @onready var victory_overlay: CanvasLayer = $VictoryOverlay
@@ -61,6 +67,11 @@ func _ready() -> void:
 			)
 	if victory_overlay != null:
 		victory_overlay.visible = false
+	var beacon := get_node_or_null("ExitBeacon") as MeshInstance3D
+	if beacon != null:
+		_exit_material = StandardMaterial3D.new()
+		_exit_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		beacon.material_override = _exit_material
 	load_sector(0)
 
 func clear_transient_entities() -> void:
@@ -90,14 +101,8 @@ func load_sector(index: int) -> void:
 	if player == null:
 		player = get_node_or_null("CrescentPlayer")
 
-	# Sector 3 (Sunrail Ascent) opens the main floor into a real pit-gap vertical ascent
-	var main_deck := get_node_or_null("MainDeck") as StaticBody3D
-	if main_deck != null:
-		var open_pit := (current_sector == 2)
-		main_deck.visible = not open_pit
-		var col := main_deck.get_node_or_null("CollisionShape3D") as CollisionShape3D
-		if col != null:
-			col.disabled = open_pit
+	_configure_route()
+	_update_exit_beacon()
 
 	if victory_overlay != null:
 		victory_overlay.visible = false
@@ -119,9 +124,11 @@ func load_sector(index: int) -> void:
 			_spawn_enemy(ShieldbearerScript, Vector3(4.2, 0.45, 0.0))
 			_spawn_enemy(GliderScript, Vector3(2.0, 2.7, 0.0))
 			_spawn_enemy(LancerScript, Vector3(3.6, 2.84, 0.0))
-		2: # Sunrail Ascent — Pit-gap vertical platforming + high Gliders
-			_spawn_enemy(GliderScript, Vector3(0.0, 2.6, 0.0))
-			_spawn_enemy(GliderScript, Vector3(3.6, 3.6, 0.0))
+		2: # Sunrail Ascent — rising transfer decks under a Lancer firing lane.
+			_spawn_enemy(GliderScript, Vector3(0.4, 2.45, 0.0))
+			_spawn_enemy(LancerScript, Vector3(3.8, 2.84, 0.0))
+			if _dialogue != null and _dialogue.has_method("show_custom"):
+				_dialogue.show_custom("SUNRAIL ASCENT", "Follow the amber decks. Parry the Lancer's shot back across the gap.", 3.5)
 		3: # Kanon's Deck — 2-phase boss duel
 			var kanon: Node3D = KanonScene.instantiate()
 			_active_entities.add_child(kanon)
@@ -144,10 +151,31 @@ func load_sector(index: int) -> void:
 			if hud != null:
 				hud.show_boss("KANON — SUNLINE SKYWAY", kanon.max_hp, kanon.max_hp)
 
+func _configure_route() -> void:
+	var ascent := current_sector == 2
+	for deck_name in ["MainDeck", "UpperPlatCenter"]:
+		var deck := get_node_or_null(deck_name) as StaticBody3D
+		if deck == null:
+			continue
+		deck.visible = ascent if deck_name == "UpperPlatCenter" else not ascent
+		var shape := deck.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if shape != null:
+			shape.disabled = not deck.visible
+	var left_deck := get_node_or_null("UpperPlatLeft") as StaticBody3D
+	if left_deck != null:
+		left_deck.position = Vector3(-3.1, 0.76, 0.0) if ascent else Vector3(-2.4, 1.65, 0.0)
+
+func _update_exit_beacon() -> void:
+	var beacon := get_node_or_null("ExitBeacon") as MeshInstance3D
+	if beacon != null and _exit_material != null:
+		beacon.visible = current_sector < 3
+		_exit_material.albedo_color = EXIT_OPEN if sector_cleared else EXIT_LOCKED
+		beacon.scale = Vector3.ONE if sector_cleared else Vector3.ONE * 0.65
+
 func _spawn_enemy(script_res: Script, pos: Vector3) -> Node:
 	var e: Node3D = script_res.new()
-	_active_entities.add_child(e)
 	e.position = pos
+	_active_entities.add_child(e)
 	if e.has_signal("defeated"):
 		e.defeated.connect(_on_enemy_defeated)
 	return e
@@ -166,6 +194,7 @@ func _check_sector_clear() -> void:
 			remaining += 1
 	if remaining == 0:
 		sector_cleared = true
+		_update_exit_beacon()
 
 func _on_player_defeated() -> void:
 	if sector_cleared and current_sector == 3:
@@ -218,9 +247,13 @@ func _physics_process(delta: float) -> void:
 		return
 	if player.global_position.y < pit_y:
 		player.apply_pit_fall()
-	if sector_cleared and current_sector < 3 and player.global_position.x > 6.8:
+	if sector_cleared and current_sector < 3 and player.global_position.x > EXIT_X:
 		load_sector(current_sector + 1)
 	if camera != null:
 		camera.global_position.x = lerpf(camera.global_position.x, clampf(player.global_position.x, -2.5, 2.5), 0.12)
+		var target_y := 2.2
+		if current_sector == 2:
+			target_y += clampf(player.global_position.y * 0.30, 0.0, 0.85)
+		camera.global_position.y = lerpf(camera.global_position.y, target_y, 0.08)
 		if _backdrop != null and _backdrop.has_method("update_parallax"):
 			_backdrop.update_parallax(camera.global_position.x)

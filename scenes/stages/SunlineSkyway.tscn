@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/stages/SectorManager.gd" id="1_mgr"]
 [ext_resource type="PackedScene" path="res://scenes/player/CrescentPlayer.tscn" id="2_player"]
@@ -58,6 +58,18 @@ size = Vector3(0.4, 5.5, 2.0)
 
 [sub_resource type="BoxMesh" id="BoxMesh_wall"]
 size = Vector3(0.4, 5.5, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="Mat_safety"]
+shading_mode = 0
+albedo_color = Color(1, 0.61, 0.10, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_safety"]
+material = SubResource("Mat_safety")
+size = Vector3(3.16, 0.05, 0.08)
+
+[sub_resource type="TorusMesh" id="Mesh_exit"]
+inner_radius = 0.25
+outer_radius = 0.31
 
 [node name="SunlineSkyway" type="Node3D"]
 script = ExtResource("1_mgr")
@@ -140,6 +152,36 @@ shape = SubResource("BoxShape_plat")
 [node name="MeshInstance3D" type="MeshInstance3D" parent="UpperPlatRight"]
 mesh = SubResource("BoxMesh_plat")
 surface_material_override/0 = SubResource("Mat_deck")
+
+[node name="UpperPlatCenter" type="StaticBody3D" parent="."]
+visible = false
+position = Vector3(0, 1.60, 0)
+collision_layer = 2
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="UpperPlatCenter"]
+shape = SubResource("BoxShape_plat")
+disabled = true
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="UpperPlatCenter"]
+mesh = SubResource("BoxMesh_plat")
+surface_material_override/0 = SubResource("Mat_deck")
+
+[node name="SafetyEdge" type="MeshInstance3D" parent="UpperPlatCenter"]
+position = Vector3(0, 0.08, 0.60)
+mesh = SubResource("Mesh_safety")
+
+[node name="SafetyEdge" type="MeshInstance3D" parent="UpperPlatLeft"]
+position = Vector3(0, 0.08, 0.60)
+mesh = SubResource("Mesh_safety")
+
+[node name="SafetyEdge" type="MeshInstance3D" parent="UpperPlatRight"]
+position = Vector3(0, 0.08, 0.60)
+mesh = SubResource("Mesh_safety")
+
+[node name="ExitBeacon" type="MeshInstance3D" parent="."]
+position = Vector3(6.8, 0.60, -0.35)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Mesh_exit")
 
 [node name="CrescentPlayer" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0.25, 0)

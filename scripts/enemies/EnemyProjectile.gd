@@ -2,6 +2,8 @@ extends Node3D
 
 ## Parryable enemy projectile on Z = 0. Reflects back at 2.2x speed when parried.
 
+const SOLID_TERRAIN_MASK := 1
+
 var vel: Vector2 = Vector2.LEFT * 2.4
 var damage: int = 12
 var life: float = 4.5
@@ -35,10 +37,17 @@ func _physics_process(delta: float) -> void:
 	if life <= 0.0:
 		queue_free()
 		return
-	global_position += Vector3(vel.x * delta, vel.y * delta, 0.0)
-	global_position.z = 0.0
 	if not is_inside_tree():
 		return
+
+	var from := Vector3(global_position.x, global_position.y, 0.0)
+	var next_pos := from + Vector3(vel.x, vel.y, 0.0) * delta
+	if from != next_pos:
+		var query := PhysicsRayQueryParameters3D.create(from, next_pos, SOLID_TERRAIN_MASK)
+		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			queue_free()
+			return
+	global_position = next_pos
 
 	var pos2 := Vector2(global_position.x, global_position.y)
 	if not is_reflected:

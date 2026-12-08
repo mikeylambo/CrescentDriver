@@ -72,6 +72,14 @@ func run(t) -> void:
 	stage.load_sector(2)
 	t.assert_true(stage.get_node_or_null("MainDeck") == null or not stage.get_node("MainDeck").visible, "Sector 3 opens pit gap (MainDeck disabled/hidden)")
 
+	var center_deck = stage.get_node("UpperPlatCenter")
+	t.assert_true(center_deck.visible and not center_deck.get_node("CollisionShape3D").disabled, "Sunrail Ascent enables the intermediate deck")
+	t.assert_eq(center_deck.collision_layer, 2, "Sunrail intermediate deck is one-way")
+	var ascent_glider = stage.get_node("ActiveEntities").get_children().filter(func(e): return not e.is_queued_for_deletion() and e.is_aerial)[0]
+	t.assert_eq(ascent_glider.position, Vector3(0.4, 2.45, 0.0), "Ascent glider starts above the transfer deck")
+	stage.load_sector(3)
+	t.assert_true(stage.get_node("MainDeck").visible and not center_deck.visible and center_deck.get_node("CollisionShape3D").disabled, "Kanon's Deck restores solid ground and removes the ascent transfer deck")
+
 	# #6: BenchmarkRoom has visible meshes on platforms, placed Shieldbearer + Lancer, and HUD binding script
 	var bench = bench_scene.instantiate()
 	t.assert_true(bench.get_node_or_null("PlatformMid/MeshInstance3D") != null, "BenchmarkRoom PlatformMid has visible MeshInstance3D")
