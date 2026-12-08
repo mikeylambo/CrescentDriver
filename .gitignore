@@ -10,3 +10,6 @@ build/
 # Textures Godot extracts from the GLBs on import (regenerated locally).
 assets/models/characters/*_[0-9].jpg
 assets/models/characters/*_Image_[0-9].png
+
+# Review screenshots sent in chat
+preview_*.png
