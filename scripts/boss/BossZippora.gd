@@ -1,4 +1,5 @@
 extends "res://scripts/enemies/EnemyBase.gd"
+const SiblingRigScript = preload("res://scripts/visual/SiblingRig.gd")
 
 ## Zippora — Speedster Sister (Amber Gold · Pendulum Works · Afterimage).
 ## Phase 1: High-speed horizontal dashes leaving delayed amber-gold afterimage shots.
@@ -41,6 +42,7 @@ func _build_mesh() -> void:
 	visor.position = Vector3(0, 0.36, 0)
 	visor.material_override = mat_gold
 	add_child(visor)
+	SiblingRigScript.attach(self, "Zippora", Color(1.0, 0.8, 0.35), "Fighting_Idle", [body, visor])
 
 func reset_encounter() -> void:
 	hp = max_hp

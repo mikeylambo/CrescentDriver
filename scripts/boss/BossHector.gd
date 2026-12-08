@@ -1,4 +1,5 @@
 extends "res://scripts/enemies/EnemyBase.gd"
+const SiblingRigScript = preload("res://scripts/visual/SiblingRig.gd")
 
 ## Hector — Strategist Brother (Vivid Emerald · Canopy Terraces · Split).
 ## Phase 1: Floating split-prisms firing dividing emerald beams.
@@ -42,6 +43,7 @@ func _build_mesh() -> void:
 		prism.position = Vector3(ox, 0.25, 0.0)
 		prism.material_override = mat_em
 		add_child(prism)
+	SiblingRigScript.attach(self, "Hector", Color(0.4, 1.0, 0.7), "Idle_FoldArms", [body])
 
 func reset_encounter() -> void:
 	hp = max_hp

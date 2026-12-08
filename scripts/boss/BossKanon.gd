@@ -1,4 +1,5 @@
 extends "res://scripts/enemies/EnemyBase.gd"
+const SiblingRigScript = preload("res://scripts/visual/SiblingRig.gd")
 
 ## Kanon — Eldest Brother (Electric Blue · Sunline Skyway · Ricochet).
 ## Phase 1: Telegraphed electric-blue volleys + visible front mirror barrier.
@@ -68,6 +69,7 @@ func _build_mesh() -> void:
 	_shield_mesh.position = Vector3(-0.55, 0.0, 0.0)
 	_shield_mesh.material_override = HeroRigScript.make_toon_mat(Color(0.0, 0.60, 1.0), Color(0.0, 0.75, 1.0), 1.8)
 	_visual_root.add_child(_shield_mesh)
+	SiblingRigScript.attach(_visual_root, "Kanon", Color(0.35, 0.7, 1.0), "Idle_Shield", [torso, cannon])
 
 func reset_encounter() -> void:
 	hp = max_hp
