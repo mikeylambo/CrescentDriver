@@ -1,8 +1,31 @@
 class_name GestureClassifier
 extends RefCounted
 
-## Unified Hybrid + Raw angular-sweep and geometry classifier.
-## Input points are normalized in player-relative pad space [-1, 1] (Y negative = UP).
+## v0.5-faithful gesture classifier.
+## Input points are normalized pad space (Y negative = UP), stick strokes within [-1, 1].
+##
+## Two analyzers, exactly as in docs/prototypes/crescent-driver-v0.5.html:
+##   - _analyze_stick (prototype analyzeStick): angular sweep of the right stick around the
+##     pad centre. Used for every Hybrid stick stroke. Never rejects a stroke with samples,
+##     so a fast flick that only records one sample still fires a line.
+##   - _analyze_geometry (prototype analyze): tangent-turn path geometry. Used for mouse
+##     strokes (which start at the click point, so sweep-around-centre is meaningless) and
+##     for Raw mode, where the drawn path itself becomes the weapon.
+## Design deltas vs v0.5 kept on purpose (GDD): fixed per-shape costs in Hybrid, Raw mode keeps
+## Arc Bridge, no figure-eight.
+
+static func _costs(cfg: Resource) -> Dictionary:
+	return {
+		"line": cfg.line_cost if cfg else 12,
+		"crescent": cfg.crescent_cost if cfg else 16,
+		"arch": cfg.bridge_cost if cfg else 20,
+		"circle": cfg.ring_cost if cfg else 25,
+		"raw_min": cfg.raw_cost_min if cfg else 9,
+		"raw_max": cfg.raw_cost_max if cfg else 60,
+	}
+
+static func _none(name: String, mode: String, length: float = 0.0) -> Dictionary:
+	return {"type": "none", "name": name, "cost": 0, "pts": PackedVector2Array(), "length": length, "turn": 0.0, "dir": Vector2.RIGHT, "is_raw": mode == "raw"}
 
 static func classify(
 	points: PackedVector2Array,
@@ -11,43 +34,47 @@ static func classify(
 	is_stick: bool = true,
 	cfg: Resource = null
 ) -> Dictionary:
-	var line_cost: int = cfg.line_cost if cfg else 12
-	var crescent_cost: int = cfg.crescent_cost if cfg else 16
-	var bridge_cost: int = cfg.bridge_cost if cfg else 20
-	var ring_cost: int = cfg.ring_cost if cfg else 25
-	var raw_min: int = cfg.raw_cost_min if cfg else 9
-	var raw_max: int = cfg.raw_cost_max if cfg else 60
+	var costs := _costs(cfg)
+	if points.is_empty():
+		return _none("Ready", mode)
 
-	if points.size() < 2:
-		return {"type": "none", "name": "Ready", "cost": 0, "pts": PackedVector2Array(), "length": 0.0, "turn": 0.0, "dir": Vector2.RIGHT, "is_raw": mode == "raw"}
+	if mode != "raw":
+		if is_stick:
+			return _analyze_stick(points, assist, costs)
+		return _analyze_geometry(points, costs, false)
 
-	var path_len := 0.0
-	var min_x := INF
-	var max_x := -INF
-	var min_y := INF
-	var max_y := -INF
-	var max_r := 0.0
-	for i in range(points.size()):
-		var q := points[i]
-		min_x = minf(min_x, q.x)
-		max_x = maxf(max_x, q.x)
-		min_y = minf(min_y, q.y)
-		max_y = maxf(max_y, q.y)
-		max_r = maxf(max_r, q.length())
-		if i > 0:
-			path_len += q.distance_to(points[i - 1])
+	# Raw mode: trim a stick stroke to its outer arc (v0.5), then use path geometry.
+	var s := points
+	if is_stick:
+		s = _trim_stick_for_raw(points)
+	var g := _analyze_geometry(s, costs, true)
+	if g.get("type") == "none":
+		return g
+	var hint: Dictionary = _analyze_stick(points, assist, costs) if is_stick else g
+	if g.get("type") == "circle" or hint.get("type") == "circle":
+		g["type"] = "circle"
+		g["name"] = "Raw Pulse Ring"
+		g["cost"] = maxi(15, int(g.get("cost", 15)))
+	elif g.get("type") == "arch" or hint.get("type") == "arch":
+		g["type"] = "arch"
+		g["name"] = "Raw Arc Bridge"
+		g["cost"] = costs.arch
+	else:
+		g["type"] = "raw"
+		g["name"] = "Raw Geometry"
+	g["is_raw"] = true
+	return g
 
-	if path_len < 0.13:
-		return {"type": "none", "name": "Draw further", "cost": 0, "pts": PackedVector2Array(), "length": path_len, "turn": 0.0, "dir": Vector2.RIGHT, "is_raw": mode == "raw"}
-
-	# Angular sweep around origin (stick/outer-ring analysis)
+## Prototype analyzeStick().
+static func _analyze_stick(s: PackedVector2Array, assist: String, costs: Dictionary) -> Dictionary:
+	var threshold := 1.15 if assist == "high" else (1.40 if assist == "mid" else 1.65)
+	var loop_threshold := 4.65 if assist == "high" else (5.05 if assist == "mid" else 5.55)
 	var seq := PackedVector2Array()
-	for q in points:
+	for q in s:
 		if q.length() > 0.40:
 			seq.append(q)
-	if seq.size() < 2:
-		seq = points
-
+	if seq.is_empty():
+		seq = s
 	var sweep := 0.0
 	var travel := 0.0
 	var angles: Array[float] = [atan2(seq[0].y, seq[0].x)]
@@ -59,129 +86,127 @@ static func classify(
 		sweep += d
 		travel += absf(d)
 		angles.append(angles[-1] + d)
-
 	var abs_sweep := absf(sweep)
 	var coherence := abs_sweep / maxf(0.01, travel)
-	var sweep_sign := 1.0 if sweep >= 0.0 else -1.0
-
-	var threshold := 1.15 if assist == "high" else (1.40 if assist == "mid" else 1.65)
-	var loop_threshold := 4.65 if assist == "high" else (5.05 if assist == "mid" else 5.55)
-
-	var span := maxf(max_x - min_x, max_y - min_y)
-	var gap := points[0].distance_to(points[points.size() - 1])
-	var ratio := gap / maxf(0.01, path_len)
-	var center := Vector2((min_x + max_x) * 0.5, (min_y + max_y) * 0.5)
-
-	# Detect canonical arch (top horizontal sweep) and full loop in BOTH Hybrid and Raw
-	var a0 := seq[0]
-	var a1 := seq[seq.size() - 1]
-	var top_y := INF
-	for q in seq:
-		top_y = minf(top_y, q.y)
-
-	var is_loop := (abs_sweep >= loop_threshold and coherence > 0.57) or (path_len > span * 2.1 and gap < span * 0.65 and abs_sweep > 3.35)
-	var is_arch := (
-		(abs_sweep > 1.85 and abs_sweep < 4.0 and coherence > 0.57 and a0.x * a1.x < -0.23 and absf(a0.y - a1.y) < 0.65 and top_y < minf(a0.y, a1.y) - 0.35)
-		or (points.size() >= 4 and (max_x - min_x) > 0.5 and min_y < minf(points[0].y, points[points.size() - 1].y) - 0.2 and absf(points[0].y - points[points.size() - 1].y) < 0.52 and (max_x - min_x) > (max_y - min_y) * 0.85 and coherence > 0.55)
-	)
-
-	var scale := clampf(0.53 + span * 0.25, 0.55, 1.02)
-	var raw_pts := PackedVector2Array()
-	for q in points:
-		raw_pts.append((q - center) * scale)
-
-	var raw_cost := clampi(int(round(8.0 + path_len * 5.0)), raw_min, raw_max)
-	var dir := (points[points.size() - 1] - points[0]).normalized()
-	if dir.length_squared() < 0.001:
-		dir = seq[seq.size() - 1].normalized()
+	var max_r := 0.0
+	for q in s:
+		max_r = maxf(max_r, q.length())
+	var sign := 1.0 if sweep >= 0.0 else -1.0
+	var dir := seq[seq.size() - 1].normalized()
 	if dir.length_squared() < 0.001:
 		dir = Vector2.RIGHT
+	var length := travel if travel > 0.0 else max_r
 
-	if mode == "raw":
-		if is_loop:
-			return {
-				"type": "circle",
-				"name": "Raw Pulse Ring",
-				"cost": maxi(15, raw_cost),
-				"pts": raw_pts,
-				"length": path_len,
-				"turn": sweep,
-				"dir": dir,
-				"is_raw": true,
-			}
-		if is_arch:
-			return {
-				"type": "arch",
-				"name": "Raw Arc Bridge",
-				"cost": bridge_cost,
-				"pts": raw_pts,
-				"length": path_len,
-				"turn": sweep,
-				"dir": dir,
-				"is_raw": true,
-			}
+	if abs_sweep >= threshold and coherence > 0.57:
+		var a := seq[0]
+		var b := seq[seq.size() - 1]
+		var top := INF
+		for q in seq:
+			top = minf(top, q.y)
+		var type := "crescent"
+		var name := "Clockwise Crescent" if sign > 0.0 else "Reverse Crescent"
+		if abs_sweep >= loop_threshold:
+			type = "circle"
+			name = "Pulse Ring"
+		elif abs_sweep > 1.85 and abs_sweep < 4.0 and a.x * b.x < -0.23 and absf(a.y - b.y) < 0.65 and top < minf(a.y, b.y) - 0.35:
+			type = "arch"
+			name = "Arc Bridge"
+		var extent := TAU if type == "circle" else minf(abs_sweep, 4.2)
 		return {
-			"type": "raw",
-			"name": "Raw Geometry",
-			"cost": raw_cost,
-			"pts": raw_pts,
-			"length": path_len,
-			"turn": sweep,
-			"dir": dir,
-			"is_raw": true,
+			"type": type, "name": name, "cost": costs[type],
+			"pts": _smooth_arc(seq, angles, sign, extent, max_r, assist, type == "circle"),
+			"length": length, "turn": sweep, "dir": dir, "is_raw": false,
 		}
-
-	# Hybrid mode
-	if is_loop:
-		return {
-			"type": "circle",
-			"name": "Pulse Ring",
-			"cost": ring_cost,
-			"pts": _smooth_arc(seq, angles, sweep_sign, TAU, max_r, assist, true),
-			"length": travel if travel > 0.0 else path_len,
-			"turn": sweep,
-			"dir": dir,
-			"is_raw": false,
-		}
-
-	if is_arch:
-		return {
-			"type": "arch",
-			"name": "Arc Bridge",
-			"cost": bridge_cost,
-			"pts": _smooth_arc(seq, angles, sweep_sign, minf(abs_sweep, 4.2), max_r, assist, false),
-			"length": travel if travel > 0.0 else path_len,
-			"turn": sweep,
-			"dir": dir,
-			"is_raw": false,
-		}
-
-	if (is_stick and abs_sweep >= threshold and coherence > 0.57) or (not is_stick and (abs_sweep > 1.0 or ratio < 0.78)):
-		var is_cw := sweep_sign > 0.0
-		return {
-			"type": "crescent",
-			"name": "Clockwise Crescent" if is_cw else "Reverse Crescent",
-			"cost": crescent_cost,
-			"pts": _smooth_arc(seq, angles, sweep_sign, minf(abs_sweep, 4.2), max_r, assist, false) if is_stick else raw_pts,
-			"length": travel if travel > 0.0 else path_len,
-			"turn": sweep,
-			"dir": dir,
-			"is_raw": false,
-		}
-
-	var line_dir := seq[seq.size() - 1].normalized() if is_stick and seq[seq.size() - 1].length() > 0.1 else dir
-	if line_dir.length_squared() < 0.001:
-		line_dir = Vector2.RIGHT
 	return {
-		"type": "line",
-		"name": "Piercing Line",
-		"cost": line_cost,
-		"pts": PackedVector2Array([-line_dir * 0.35, line_dir * 0.35]),
-		"length": path_len,
-		"turn": 0.0,
-		"dir": line_dir,
-		"is_raw": false,
+		"type": "line", "name": "Piercing Line", "cost": costs.line,
+		"pts": PackedVector2Array([-dir * 0.35, dir * 0.35]),
+		"length": length, "turn": sweep, "dir": dir, "is_raw": false,
 	}
+
+## Prototype analyze() stick pre-pass used in Raw mode: keep only the outer arc.
+static func _trim_stick_for_raw(s: PackedVector2Array) -> PackedVector2Array:
+	var first := -1
+	var last := -1
+	var outer := PackedVector2Array()
+	for i in range(s.size()):
+		if s[i].length() > 0.52:
+			outer.append(s[i])
+			if first < 0:
+				first = i
+			last = i
+	var out := s
+	if outer.size() >= 4:
+		var arc := 0.0
+		for i in range(1, outer.size()):
+			arc += outer[i].distance_to(outer[i - 1])
+		if arc > 1.2 and outer[0].distance_to(outer[outer.size() - 1]) / arc < 0.78:
+			out = s.slice(first, last + 1)
+	if out.size() == 1:
+		out = PackedVector2Array([Vector2.ZERO, out[0]])
+	return out
+
+## Prototype analyze(): tangent-turn geometry of the drawn path.
+static func _analyze_geometry(s: PackedVector2Array, costs: Dictionary, raw: bool) -> Dictionary:
+	var mode := "raw" if raw else "hybrid"
+	if s.size() < 2:
+		return _none("Ready", mode)
+	var length := 0.0
+	var turn := 0.0
+	var positive := 0.0
+	var negative := 0.0
+	var min_x := INF
+	var max_x := -INF
+	var min_y := INF
+	var max_y := -INF
+	for i in range(s.size()):
+		var q := s[i]
+		min_x = minf(min_x, q.x)
+		max_x = maxf(max_x, q.x)
+		min_y = minf(min_y, q.y)
+		max_y = maxf(max_y, q.y)
+		if i > 0:
+			length += q.distance_to(s[i - 1])
+		if i > 1:
+			var b := s[i - 1]
+			var d := s[i - 2]
+			var u := atan2(b.y - d.y, b.x - d.x)
+			var v := atan2(q.y - b.y, q.x - b.x)
+			var delta := atan2(sin(v - u), cos(v - u))
+			if absf(delta) < 2.65:
+				turn += delta
+				if delta > 0.0:
+					positive += delta
+				else:
+					negative -= delta
+	if length < 0.13:
+		return _none("Draw further", mode, length)
+	var span := maxf(max_x - min_x, max_y - min_y)
+	var gap := s[0].distance_to(s[s.size() - 1])
+	var ratio := gap / maxf(0.01, length)
+	var center := Vector2((max_x + min_x) * 0.5, (max_y + min_y) * 0.5)
+	var type := "crescent"
+	var name := "Clockwise Crescent" if turn > 0.0 else "Reverse Crescent"
+	if ratio > 0.78:
+		type = "line"
+		name = "Piercing Line"
+	elif length > span * 2.1 and gap < span * 0.65 and absf(turn) > 3.35:
+		type = "circle"
+		name = "Pulse Ring"
+	elif s.size() >= 4 and max_x - min_x > 0.5 and min_y < minf(s[0].y, s[s.size() - 1].y) - 0.2 \
+			and absf(s[0].y - s[s.size() - 1].y) < 0.52 and max_x - min_x > (max_y - min_y) * 0.85:
+		type = "arch"
+		name = "Arc Bridge"
+	var scale := clampf(0.53 + span * 0.25, 0.55, 1.02)
+	var pts := PackedVector2Array()
+	for q in s:
+		pts.append((q - center) * scale)
+	var dir := (s[s.size() - 1] - s[0]).normalized()
+	if dir.length_squared() < 0.001:
+		dir = Vector2.RIGHT
+	var cost: int = costs[type]
+	if raw:
+		cost = clampi(int(round(8.0 + length * 5.0)), costs.raw_min, costs.raw_max)
+	return {"type": type, "name": name, "cost": cost, "pts": pts, "length": length, "turn": turn, "dir": dir, "is_raw": raw}
 
 static func _smooth_arc(
 	seq: PackedVector2Array,

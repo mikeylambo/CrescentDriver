@@ -8,9 +8,11 @@ extends Resource
 @export var run_speed: float = 2.90
 @export var guard_walk_speed: float = 1.20
 @export var jump_velocity: float = 5.60
-@export var jump_cut_mult: float = 0.55
+## 1.0 = fixed-height jump exactly like v0.5. Set < 1.0 for a variable (release-to-cut) jump.
+@export var jump_cut_mult: float = 1.0
 @export var gravity: float = 14.50
-@export var max_fall_speed: float = 11.0
+## v0.5 has no terminal velocity; 60 m/s is effectively uncapped at stage heights.
+@export var max_fall_speed: float = 60.0
 @export var coyote_time: float = 0.12
 @export var jump_buffer: float = 0.12
 @export var drop_through_time: float = 0.32

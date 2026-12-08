@@ -2,9 +2,8 @@
 
 [ext_resource type="Script" path="res://scripts/player/PlayerController.gd" id="1_player"]
 
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_hero"]
-radius = 0.24
-height = 0.92
+[sub_resource type="BoxShape3D" id="Shape_hero"]
+size = Vector3(0.16, 0.92, 0.4)
 
 [sub_resource type="StandardMaterial3D" id="Mat_preview"]
 shading_mode = 0
@@ -27,7 +26,7 @@ script = ExtResource("1_player")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.46, 0)
-shape = SubResource("CapsuleShape3D_hero")
+shape = SubResource("Shape_hero")
 
 [node name="VisualRoot" type="Node3D" parent="."]
 

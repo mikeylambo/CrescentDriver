@@ -28,11 +28,14 @@ func run(t) -> void:
 		t.assert_eq(mr.get("cast"), true, "Mouse draw casts cleanly on release")
 
 	# #2: One-way upward pass-through mask & safe_ledge_pos ignores ArcBridge
-	t.assert_true(p.has_method("compute_collision_mask"), "PlayerController exposes compute_collision_mask for one-way pass-through")
-	if p.has_method("compute_collision_mask"):
-		t.assert_eq(p.compute_collision_mask(2.5, 0.0), 1, "Moving upward (vy > 0) disables Layer-2 platform collision")
-		t.assert_eq(p.compute_collision_mask(-1.0, 0.0), 3, "Falling (vy <= 0) enables Layer-2 platform collision")
-		t.assert_eq(p.compute_collision_mask(-1.0, 0.2), 1, "Platform drop disables Layer-2 collision")
+	t.assert_true(p.has_method("is_oneway_solid"), "PlayerController exposes the v0.5 one-way platform rule")
+	if p.has_method("is_oneway_solid"):
+		t.assert_eq(p.is_oneway_solid(0.5, 1.02, 0.0, -INF, 3.0), false, "Rising from below passes up through a one-way platform")
+		t.assert_eq(p.is_oneway_solid(0.99, 1.02, 0.0, -INF, 1.0), false, "Rising with feet just under the top is not caught by the landing tolerance")
+		t.assert_eq(p.is_oneway_solid(0.7, 1.02, 0.0, -INF, 0.0), false, "Level boost at body height passes through the platform side")
+		t.assert_eq(p.is_oneway_solid(1.03, 1.02, 0.0, -INF, -2.0), true, "Falling with feet above the top lands")
+		t.assert_eq(p.is_oneway_solid(1.02, 1.02, 0.2, 1.02, 0.0), false, "Platform being dropped through is ignored")
+		t.assert_eq(p.is_oneway_solid(1.30, 1.30, 0.2, 1.02, -1.0), true, "Drop-through only ignores the platform you dropped from")
 	var b = bridge_s.new()
 	b.setup(1.6, 5.0)
 	t.assert_true(b.is_in_group("temporary_platforms"), "ArcBridge tags itself in temporary_platforms group")

@@ -21,7 +21,9 @@ Source of truth: `docs/GDD.md`. Read this every session.
 Run before every commit:
 ```bash
 godot --headless --path . --script res://tests/run_gates.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/feel/feel_harness.gd   # v0.5 feel parity, must exit 0
 ```
+Note: `run_gates.gd` does not fail on GDScript runtime/parse errors inside a suite (the suite just stops early and the pass count drops). Check for `SCRIPT ERROR` in its output.
 
 ## Autonomous Rules
 - Build phase-by-phase per `docs/GDD.md §40`, keeping the game playable at every commit.

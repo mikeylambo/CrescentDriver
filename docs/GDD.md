@@ -182,7 +182,7 @@ Complete Story Mode, master Raw Mode, clear Boss Rush and Challenge Rooms.
 | Verb | Input (Gamepad) | Function | Commitment | Major Interaction |
 |---|---|---|---|---|
 | Move | `LS` | Ground/air horizontal control | Low | Platform drop (`LS Down + LB`) |
-| Jump | `LB` (`L1`) | Variable-height jump + coyote/buffer | Low | Refreshes air boosts on landing |
+| Jump | `LB` (`L1`) | Fixed-height jump (v0.5) + coyote/buffer | Low | Refreshes air boosts on landing |
 | 8-Way Boost | `RB` (`R1`) + `LS` | Free high-speed directional burst | Low (0.19s) | Preserves velocity during Shield-Boost; 2 air charges |
 | Draw Shape | Hold `RT` (`R2`) + `RS` | Sketch Hybrid or Raw geometry | Medium | Full-speed movement preserved; `B` cancels |
 | Cast / Quick-Cast | Release `RT` / Tap `RT` | Fire fresh shape (+25% Fresh Ink) or repeat last (100%) | Low | Consumes Energy (`12–25` Hybrid; `9–60` Raw) |
@@ -238,8 +238,10 @@ Complete Story Mode, master Raw Mode, clear Boss Rush and Challenge Rooms.
 All physics run on a **60 Hz fixed timestep** (`_physics_process`), calibrated directly from v0.5 (`100 reference px = 1.0 Godot meter`, exact scale tunable in `TuningConfig.tres`):
 - **Top Run Speed:** `2.90 m/s` (290 px/s ref); Guard walk speed: `1.20 m/s`.
 - **Acceleration / Deceleration:** Snappy near-instant ground start/stop (`≤ 0.04s` ramp) for *Mega Man Zero* crispness.
-- **Jump Impulse:** `5.60 m/s` upward; variable jump cut (`×0.55` vertical velocity on early `LB` release).
-- **Gravity:** `14.50 m/s²` (terminal fall speed `11.0 m/s`).
+- **Jump Impulse:** `5.60 m/s` upward; fixed height like v0.5 (`jump_cut_mult = 1.0`; set `< 1.0` in `TuningConfig.tres` to re-enable a variable jump).
+- **Gravity:** `14.50 m/s²` (no terminal velocity, like v0.5; `max_fall_speed = 60`).
+- **One-way platforms (Layer 2):** solid only when the feet were at/above the top at the start of the step and the player is not rising; never block from the side or below (v0.5 rule).
+- **Feel parity gate:** `tests/feel/feel_harness.gd` replays scripted gamepad input through the player and must match the v0.5 prototype traces within 1 cm.
 - **8-Way Boost:** `7.50 m/s` locked along quantized 45° vector for `0.19s` (`1.425 m` equal distance in all 8 directions), `0.36s` cooldown, `0.15s` horizontal momentum carry on exit, `0.12s` startup i-frames.
 - **Air Boosts:** Max `2` per airtime; refilled to `2` on landing, and `+1` refunded immediately on aerial Radial Burst hit or mid-air enemy KO.
 - **Shield-Boosting:** Active Pulse Ring shield never dampens boost speed or carry.
