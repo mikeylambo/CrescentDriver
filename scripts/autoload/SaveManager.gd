@@ -1,9 +1,68 @@
 extends Node
 
-const DEFAULT_SAVE_PATH := "user://save.json"
-const SCHEMA_VERSION := 3
+## Pillar 9 — SaveManager v4: 3 Save Slots, Difficulty Presets, Accessibility, Custom Keybinds, & Legacy Migration.
 
-func save_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
+const DEFAULT_SAVE_PATH := "user://save.json"
+const SCHEMA_VERSION := 4
+
+func get_slot_path(slot: int) -> String:
+	return "user://save_slot_%d.json" % clampi(slot, 1, 3)
+
+func save_slot(state: Object, slot: int = -1) -> bool:
+	var target_slot: int = slot if slot >= 1 and slot <= 3 else (int(state.active_slot) if "active_slot" in state else 1)
+	if "active_slot" in state:
+		state.active_slot = target_slot
+	return save_state(state, get_slot_path(target_slot))
+
+func load_slot(state: Object, slot: int = 1) -> bool:
+	var clamped := clampi(slot, 1, 3)
+	if "active_slot" in state:
+		state.active_slot = clamped
+	var path := get_slot_path(clamped)
+	if FileAccess.file_exists(path):
+		return load_state(state, path)
+	if clamped == 1 and FileAccess.file_exists(DEFAULT_SAVE_PATH):
+		var ok := load_state(state, DEFAULT_SAVE_PATH)
+		if ok:
+			save_state(state, path)
+		return ok
+	if state.has_method("reset_progress_for_new_game"):
+		state.reset_progress_for_new_game()
+	return false
+
+func delete_slot(slot: int) -> bool:
+	var path := get_slot_path(slot)
+	if FileAccess.file_exists(path):
+		return DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK
+	return false
+
+func get_slot_summary(slot: int) -> Dictionary:
+	var path := get_slot_path(slot)
+	if not FileAccess.file_exists(path) and slot == 1 and FileAccess.file_exists(DEFAULT_SAVE_PATH):
+		path = DEFAULT_SAVE_PATH
+	if not FileAccess.file_exists(path):
+		return {"exists": false, "siblings": 0, "campaign_complete": false, "difficulty": "standard"}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {"exists": false, "siblings": 0, "campaign_complete": false, "difficulty": "standard"}
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {"exists": false, "siblings": 0, "campaign_complete": false, "difficulty": "standard"}
+	var sibs := 0
+	if bool(parsed.get("ricochet_unlocked", false)): sibs += 1
+	if bool(parsed.get("afterimage_unlocked", false)): sibs += 1
+	if bool(parsed.get("split_unlocked", false)): sibs += 1
+	if bool(parsed.get("construct_overdrive_unlocked", false)): sibs += 1
+	return {
+		"exists": true,
+		"siblings": sibs,
+		"campaign_complete": bool(parsed.get("campaign_complete", false)),
+		"difficulty": str(parsed.get("difficulty", "standard")),
+	}
+
+func save_state(state: Object, path: String = "") -> bool:
+	var target := path if path != "" else get_slot_path(int(state.active_slot) if "active_slot" in state else 1)
 	var payload := {
 		"version": SCHEMA_VERSION,
 		"ricochet_unlocked": bool(state.ricochet_unlocked),
@@ -19,13 +78,16 @@ func save_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
 		"reduce_shake": bool(state.reduce_shake),
 		"haptics_enabled": bool(state.haptics_enabled),
 		"infinite_energy": bool(state.infinite_energy),
+		"colorblind_shapes": bool(state.colorblind_shapes) if "colorblind_shapes" in state else false,
+		"difficulty": str(state.difficulty) if "difficulty" in state else "standard",
+		"custom_keybinds": state.custom_keybinds.duplicate(true) if "custom_keybinds" in state else {},
 		"sfx_volume": float(state.sfx_volume),
 		"music_volume": float(state.music_volume),
 		"best_times": state.best_times.duplicate(true) if "best_times" in state else {},
 		"best_style_scores": state.best_style_scores.duplicate(true) if "best_style_scores" in state else {},
 		"best_ranks": state.best_ranks.duplicate(true) if "best_ranks" in state else {},
 	}
-	var f := FileAccess.open(path, FileAccess.WRITE)
+	var f := FileAccess.open(target, FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_string(JSON.stringify(payload, "\t"))
@@ -36,10 +98,11 @@ func _safe_float(dict: Dictionary, key: String, fallback: float) -> float:
 	var v = dict.get(key, fallback)
 	return float(v) if typeof(v) in [TYPE_FLOAT, TYPE_INT] else fallback
 
-func load_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
-	if not FileAccess.file_exists(path):
+func load_state(state: Object, path: String = "") -> bool:
+	var target := path if path != "" else get_slot_path(int(state.active_slot) if "active_slot" in state else 1)
+	if not FileAccess.file_exists(target):
 		return false
-	var f := FileAccess.open(path, FileAccess.READ)
+	var f := FileAccess.open(target, FileAccess.READ)
 	if f == null:
 		return false
 	var raw := f.get_as_text()
@@ -55,8 +118,11 @@ func load_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
 	var r := str(parsed.get("active_rule", "standard"))
 	if r in ["standard", "ricochet", "afterimage", "split"]:
 		state.active_rule = r
+	var d := str(parsed.get("difficulty", "standard"))
+	if state.has_method("set_difficulty"):
+		state.set_difficulty(d)
 	var m := str(parsed.get("mode", "hybrid"))
-	if m == "hybrid" or m == "raw":
+	if (m == "hybrid" or m == "raw") and d != "raw_master":
 		state.mode = m
 	var a := str(parsed.get("assist", "high"))
 	if a in ["high", "mid", "low"]:
@@ -66,6 +132,13 @@ func load_state(state: Object, path: String = DEFAULT_SAVE_PATH) -> bool:
 	state.reduce_shake = bool(parsed.get("reduce_shake", false))
 	state.haptics_enabled = bool(parsed.get("haptics_enabled", true))
 	state.infinite_energy = bool(parsed.get("infinite_energy", false))
+	if "colorblind_shapes" in state:
+		state.colorblind_shapes = bool(parsed.get("colorblind_shapes", false))
+	if "custom_keybinds" in state:
+		var kb = parsed.get("custom_keybinds", {})
+		state.custom_keybinds = kb.duplicate(true) if typeof(kb) == TYPE_DICTIONARY else {}
+		if state.has_method("apply_custom_keybinds"):
+			state.apply_custom_keybinds()
 	state.sfx_volume = clampf(_safe_float(parsed, "sfx_volume", 0.80), 0.0, 1.0)
 	state.music_volume = clampf(_safe_float(parsed, "music_volume", 0.45), 0.0, 1.0)
 	state.best_times = parsed.get("best_times", {}).duplicate(true) if typeof(parsed.get("best_times", null)) == TYPE_DICTIONARY else {}

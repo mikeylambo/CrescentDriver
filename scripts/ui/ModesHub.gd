@@ -3,10 +3,19 @@ extends Control
 ## Phase 6 — Replayability Modes Hub: Time Attack, Style Trials, Boss Rush, Challenge Rooms.
 
 const RunMetricsScript = preload("res://scripts/combat/RunMetrics.gd")
+const KineticThemeScript = preload("res://scripts/ui/KineticTheme.gd")
 
 var selected_mode: String = "time_attack" # "time_attack" | "style_trial"
 
+func _go(path: String) -> void:
+	var st := get_node_or_null("/root/SceneTransition")
+	if st != null and st.has_method("change_scene"):
+		st.change_scene(path)
+	else:
+		get_tree().change_scene_to_file(path)
+
 func _ready() -> void:
+	theme = KineticThemeScript.build_theme()
 	$Center/VBox/ModeRow/TimeAttackTab.pressed.connect(func(): _set_tab("time_attack"))
 	$Center/VBox/ModeRow/StyleTrialTab.pressed.connect(func(): _set_tab("style_trial"))
 	$Center/VBox/SunlineBtn.pressed.connect(func(): _launch_district("res://scenes/stages/SunlineSkyway.tscn"))
@@ -15,7 +24,7 @@ func _ready() -> void:
 	$Center/VBox/KeystoneBtn.pressed.connect(func(): _launch_district("res://scenes/stages/KeystoneHeights.tscn"))
 	$Center/VBox/BossRushBtn.pressed.connect(_launch_boss_rush)
 	$Center/VBox/ChallengeBtn.pressed.connect(_launch_challenges)
-	$Center/VBox/BackBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/TitleScreen.tscn"))
+	$Center/VBox/BackBtn.pressed.connect(func(): _go("res://scenes/ui/TitleScreen.tscn"))
 	_refresh_labels()
 	focus_default()
 
@@ -56,16 +65,16 @@ func _launch_district(scene_path: String) -> void:
 	var gs := get_node_or_null("/root/GameState")
 	if gs != null:
 		gs.run_mode = selected_mode
-	get_tree().change_scene_to_file(scene_path)
+	_go(scene_path)
 
 func _launch_boss_rush() -> void:
 	var gs := get_node_or_null("/root/GameState")
 	if gs != null:
 		gs.run_mode = "boss_rush"
-	get_tree().change_scene_to_file("res://scenes/stages/BossRush.tscn")
+	_go("res://scenes/stages/BossRush.tscn")
 
 func _launch_challenges() -> void:
 	var gs := get_node_or_null("/root/GameState")
 	if gs != null:
 		gs.run_mode = "challenge"
-	get_tree().change_scene_to_file("res://scenes/stages/ChallengeRooms.tscn")
+	_go("res://scenes/stages/ChallengeRooms.tscn")

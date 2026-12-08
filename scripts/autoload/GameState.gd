@@ -48,8 +48,22 @@ var reduce_flashes: bool = false
 var reduce_shake: bool = false
 var haptics_enabled: bool = true
 var infinite_energy: bool = false
+var colorblind_shapes: bool = false
 var sfx_volume: float = 0.80
 var music_volume: float = 0.45
+
+# Pillar 9: Save Slots, Difficulty Presets & Custom Keybinds
+var active_slot: int = 1
+var difficulty: String = "standard" # "story" | "standard" | "driven" | "raw_master"
+var custom_keybinds: Dictionary = {}
+
+const DEFAULT_KEYBINDS := {
+	"jump": KEY_SPACE,
+	"boost": KEY_SHIFT,
+	"guard": KEY_Q,
+	"draw_trigger": KEY_E,
+	"construct_modifier": KEY_F,
+}
 
 # Phase 6 Replay Modes & Persistent Records
 var run_mode: String = "story" # "story" | "time_attack" | "style_trial" | "boss_rush" | "challenge"
@@ -97,8 +111,80 @@ func unlock_all_for_lab() -> void:
 	construct_overdrive_unlocked = true
 
 func toggle_mode() -> String:
+	if difficulty == "raw_master":
+		mode = "raw"
+		return mode
 	mode = "raw" if mode == "hybrid" else "hybrid"
 	return mode
+
+func set_difficulty(diff: String) -> void:
+	if diff in ["story", "standard", "driven", "raw_master"]:
+		difficulty = diff
+		if difficulty == "raw_master":
+			mode = "raw"
+
+func get_damage_taken_mult() -> float:
+	match difficulty:
+		"story":
+			return 0.65
+		"driven":
+			return 1.35
+		"raw_master":
+			return 1.50
+		_:
+			return 1.0
+
+func get_energy_regen_mult() -> float:
+	match difficulty:
+		"story":
+			return 1.25
+		"driven":
+			return 0.95
+		"raw_master":
+			return 1.05
+		_:
+			return 1.0
+
+func rebind_action_key(action_name: String, keycode: int) -> bool:
+	if not DEFAULT_KEYBINDS.has(action_name) or keycode <= 0:
+		return false
+	custom_keybinds[action_name] = keycode
+	apply_custom_keybinds()
+	return true
+
+func reset_keybinds() -> void:
+	custom_keybinds.clear()
+	apply_custom_keybinds()
+
+func apply_custom_keybinds() -> void:
+	for action_name in DEFAULT_KEYBINDS.keys():
+		if not InputMap.has_action(action_name):
+			continue
+		var target_key: int = int(custom_keybinds.get(action_name, DEFAULT_KEYBINDS[action_name]))
+		var existing := InputMap.action_get_events(action_name)
+		var kept: Array[InputEvent] = []
+		for ev in existing:
+			if not (ev is InputEventKey):
+				kept.append(ev)
+		InputMap.action_erase_events(action_name)
+		var kev := InputEventKey.new()
+		kev.keycode = target_key
+		kev.physical_keycode = target_key
+		InputMap.action_add_event(action_name, kev)
+		for ev in kept:
+			InputMap.action_add_event(action_name, ev)
+
+func reset_progress_for_new_game() -> void:
+	ricochet_unlocked = false
+	afterimage_unlocked = false
+	split_unlocked = false
+	construct_overdrive_unlocked = false
+	campaign_complete = false
+	active_rule = "standard"
+	best_times.clear()
+	best_style_scores.clear()
+	best_ranks.clear()
+	reset_telemetry()
 
 func record_cast(shape_type: String, is_fresh: bool) -> void:
 	total_casts += 1

@@ -46,6 +46,22 @@ func setup(construct_kind: String, dir_x: float = 1.0, duration: float = 5.0) ->
 	_mesh_inst.material_override = mat
 	add_child(_mesh_inst)
 
+	# Glowing hardlight edge rails for crisp 2.5D readability
+	var rail := MeshInstance3D.new()
+	rail.name = "HardlightRail"
+	var rm := BoxMesh.new()
+	rm.size = Vector3(1.70, 0.035, 0.56)
+	rail.mesh = rm
+	rail.position = Vector3(0.0, 0.07, 0.0)
+	var rmat := StandardMaterial3D.new()
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.albedo_color = Color(1.0, 1.0, 1.0)
+	rmat.emission_enabled = true
+	rmat.emission = mat.albedo_color.lightened(0.35)
+	rmat.emission_energy_multiplier = 2.6
+	rail.material_override = rmat
+	_mesh_inst.add_child(rail)
+
 func apply_to_player(player: Node) -> void:
 	if player == null or _cooldown > 0.0:
 		return

@@ -237,7 +237,7 @@ func _build_visual() -> void:
 	var im := ImmediateMesh.new()
 	if pts.size() >= 2:
 		im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		var half_w := 0.09 if is_fresh else 0.065
+		var half_w := 0.105 if is_fresh else 0.068
 		for i in range(pts.size()):
 			var p2 := Vector2(pts[i].x, -pts[i].y)
 			var tangent := Vector2.RIGHT
@@ -245,11 +245,31 @@ func _build_visual() -> void:
 				tangent = (Vector2(pts[i + 1].x, -pts[i + 1].y) - p2).normalized()
 			elif i > 0:
 				tangent = (p2 - Vector2(pts[i - 1].x, -pts[i - 1].y)).normalized()
-			var perp := Vector2(-tangent.y, tangent.x) * half_w
+			var t_rat := float(i) / float(maxi(1, pts.size() - 1))
+			var w := half_w * lerpf(0.45, 1.0, sin(t_rat * PI))
+			var perp := Vector2(-tangent.y, tangent.x) * w
 			im.surface_add_vertex(Vector3(p2.x + perp.x, p2.y + perp.y, 0.0))
 			im.surface_add_vertex(Vector3(p2.x - perp.x, p2.y - perp.y, 0.0))
 		im.surface_end()
 	_mesh_inst.mesh = im
+
+	# Fresh Ink gets a luminous golden outer aura halo behind the primary ribbon
+	if is_fresh and pts.size() >= 2 and get_node_or_null("FreshAura") == null:
+		var aura := MeshInstance3D.new()
+		aura.name = "FreshAura"
+		aura.mesh = im
+		aura.scale = Vector3(1.12, 1.35, 1.0)
+		aura.position = Vector3(0.0, 0.0, -0.04)
+		var amat := StandardMaterial3D.new()
+		amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		amat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		amat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		amat.albedo_color = Color(1.0, 0.86, 0.30, 0.48)
+		amat.emission_enabled = true
+		amat.emission = Color(1.0, 0.86, 0.30)
+		amat.emission_energy_multiplier = 2.2
+		aura.material_override = amat
+		add_child(aura)
 
 func _update_radial_visual() -> void:
 	if _mesh_inst == null:

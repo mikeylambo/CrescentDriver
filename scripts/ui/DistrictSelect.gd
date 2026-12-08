@@ -1,6 +1,16 @@
 extends Control
 
+const KineticThemeScript = preload("res://scripts/ui/KineticTheme.gd")
+
+func _go(path: String) -> void:
+	var st := get_node_or_null("/root/SceneTransition")
+	if st != null and st.has_method("change_scene"):
+		st.change_scene(path)
+	else:
+		get_tree().change_scene_to_file(path)
+
 func _ready() -> void:
+	theme = KineticThemeScript.build_theme()
 	_refresh_status()
 	$Center/VBox/SunlineBtn.pressed.connect(func(): _open_story("res://scenes/stages/SunlineSkyway.tscn"))
 	$Center/VBox/PendulumBtn.pressed.connect(func(): _open_story("res://scenes/stages/PendulumWorks.tscn"))
@@ -8,7 +18,7 @@ func _ready() -> void:
 	$Center/VBox/KeystoneBtn.pressed.connect(func(): _open_story("res://scenes/stages/KeystoneHeights.tscn"))
 	$Center/VBox/FinaleBtn.pressed.connect(func(): _open_story("res://scenes/stages/SkylightEngine.tscn"))
 	$Center/VBox/UnlockBtn.pressed.connect(_on_unlock_all)
-	$Center/VBox/BackBtn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/TitleScreen.tscn"))
+	$Center/VBox/BackBtn.pressed.connect(func(): _go("res://scenes/ui/TitleScreen.tscn"))
 	focus_default()
 
 func focus_default() -> void:
@@ -31,7 +41,7 @@ func _open_story(scene_path: String) -> void:
 	var gs := get_node_or_null("/root/GameState")
 	if gs != null:
 		gs.run_mode = "story"
-	get_tree().change_scene_to_file(scene_path)
+	_go(scene_path)
 
 func _on_unlock_all() -> void:
 	var gs := get_node_or_null("/root/GameState")
