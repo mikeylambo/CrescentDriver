@@ -50,9 +50,11 @@ func _ready() -> void:
 	_ensure_reflector_walls()
 	_backdrop = ParallaxScript.new()
 	_backdrop.name = "DistrictBackdrop"
+	if district_id == "pendulum":
+		_backdrop.quad_size = Vector2(85, 15.6)
 	add_child(_backdrop)
 	if district_id == "pendulum":
-		_backdrop.configure("res://assets/textures/parallax/pendulum_backdrop.jpg", Color(0.84, 0.90, 0.98), -13.0)
+		_backdrop.configure("res://assets/textures/parallax/pendulum_backdrop.jpg", Color(0.92, 0.97, 1.0, 0.58), -13.0)
 		_finish_pendulum_decks()
 	elif district_id == "canopy":
 		_backdrop.configure("res://assets/textures/parallax/canopy_backdrop.jpg", Color(0.22, 0.38, 0.34, 1.0), -13.0)
@@ -148,6 +150,9 @@ func _ensure_reflector_walls() -> void:
 		mat.emission_enabled = true
 		mat.emission = accent
 		mat.emission_energy_multiplier = 0.85
+		if district_id == "pendulum":
+			mat.albedo_color = Color("#7286a5")
+			mat.emission_energy_multiplier = 0.10
 		mi.material_override = mat
 		wall.add_child(mi)
 		add_child(wall)
