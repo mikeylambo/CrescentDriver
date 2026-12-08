@@ -23,6 +23,28 @@ static func make_toon_mat(albedo: Color, emission: Color = Color.BLACK, emission
 	mat.set_shader_parameter("emission_strength", emission_str)
 	return mat
 
+## Swaps a Meshy model's PBR materials for the cel shader, keeping its painted albedo,
+## so the hero reads with the same flat bands + rim as every other actor.
+static func apply_toon_to_model(model: Node, rim: Color = Color(0.55, 0.92, 1.0)) -> int:
+	var swapped := 0
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_inst := mi as MeshInstance3D
+		if mesh_inst.mesh == null:
+			continue
+		for s in mesh_inst.mesh.get_surface_count():
+			var src := mesh_inst.get_active_material(s)
+			var toon := make_toon_mat(Color.WHITE)
+			if src is BaseMaterial3D and (src as BaseMaterial3D).albedo_texture != null:
+				toon.set_shader_parameter("albedo_texture", (src as BaseMaterial3D).albedo_texture)
+				toon.set_shader_parameter("use_texture", true)
+			toon.set_shader_parameter("shadow_tint", Color(0.62, 0.66, 0.86))
+			toon.set_shader_parameter("rim_color", rim)
+			toon.set_shader_parameter("rim_strength", 0.35)
+			toon.set_shader_parameter("highlight_cap", 1.0)
+			mesh_inst.set_surface_override_material(s, toon)
+			swapped += 1
+	return swapped
+
 static func strip_root_motion(anim: Animation, clip_name: String) -> bool:
 	if anim == null or not clip_name.ends_with("_RM"):
 		return false
@@ -65,6 +87,7 @@ func try_load_meshy_model(model_path: String = HERO_MODEL_PATH) -> bool:
 	var own_ap := inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if own_ap != null:
 		own_ap.stop()
+	apply_toon_to_model(inst)
 	add_child(inst)
 	using_meshy_model = true
 	if _anim_player != null:

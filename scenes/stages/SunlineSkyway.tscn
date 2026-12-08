@@ -26,6 +26,7 @@ glow_hdr_threshold = 1.05
 
 [sub_resource type="ShaderMaterial" id="Mat_deck"]
 shader = ExtResource("6_toon")
+shader_parameter/deck = true
 shader_parameter/albedo_color = Color(0.94, 0.96, 0.99, 1)
 shader_parameter/shadow_tint = Color(0.42, 0.56, 0.80, 1)
 

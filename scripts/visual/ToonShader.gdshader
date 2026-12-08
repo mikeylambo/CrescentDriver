@@ -1,24 +1,66 @@
 shader_type spatial;
 render_mode diffuse_toon, specular_toon;
 
+// Two-band cel shading + rim. Used by every hero/enemy/boss/deck material.
+// Clarity rules (MM11 / Dual Override target): flat readable bands, no blown-out whites,
+// and "deck" mode gives platforms a bright walkable top, gold trim lip and cool shaded face.
+
 uniform vec4 albedo_color : source_color = vec4(0.95, 0.96, 0.98, 1.0);
+uniform sampler2D albedo_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool use_texture = false;
 uniform vec4 shadow_tint : source_color = vec4(0.55, 0.64, 0.80, 1.0);
 uniform vec4 rim_color : source_color = vec4(0.55, 0.92, 1.0, 1.0);
 uniform float rim_power : hint_range(1.0, 8.0) = 3.2;
 uniform float rim_strength : hint_range(0.0, 2.0) = 0.55;
 uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float emission_strength : hint_range(0.0, 4.0) = 0.0;
+// Caps lit value so pearl-white surfaces keep their form instead of clipping to pure white.
+uniform float highlight_cap : hint_range(0.5, 1.5) = 0.80;
+
+// Deck (platform) mode
+uniform bool deck = false;
+uniform vec4 deck_top : source_color = vec4(0.70, 0.73, 0.80, 1.0);
+uniform vec4 deck_face : source_color = vec4(0.62, 0.66, 0.76, 1.0);
+uniform vec4 deck_face_low : source_color = vec4(0.30, 0.35, 0.48, 1.0);
+uniform vec4 deck_trim : source_color = vec4(0.86, 0.62, 0.20, 1.0);
+uniform float deck_trim_width : hint_range(0.0, 0.5) = 0.16;
+
+varying vec3 world_normal;
+
+void vertex() {
+	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
 
 void fragment() {
-	ALBEDO = albedo_color.rgb;
+	vec3 base = albedo_color.rgb;
+	if (use_texture) {
+		base *= texture(albedo_texture, UV).rgb;
+	}
+	vec3 emit = emission_color.rgb * emission_strength;
+	if (deck) {
+		if (world_normal.y > 0.5) {
+			base = deck_top.rgb;
+		} else if (world_normal.y < -0.5) {
+			base = deck_face_low.rgb * 0.8;
+		} else {
+			// BoxMesh faces occupy half the UV height each; v runs top->bottom per face.
+			float v = fract(UV.y * 2.0);
+			base = mix(deck_face.rgb, deck_face_low.rgb, smoothstep(0.2, 1.0, v));
+			if (v < deck_trim_width) {
+				base = deck_trim.rgb;
+			}
+		}
+	}
+	ALBEDO = base;
 	ROUGHNESS = 0.7;
+	SPECULAR = deck ? 0.0 : 0.5;
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), rim_power);
-	EMISSION = emission_color.rgb * emission_strength + rim_color.rgb * fresnel * rim_strength;
+	EMISSION = emit + (deck ? vec3(0.0) : rim_color.rgb * fresnel * rim_strength);
 }
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	float band = smoothstep(-0.04, 0.04, ndl);
-	vec3 lit = mix(shadow_tint.rgb, vec3(1.0), band);
+	vec3 lit = mix(shadow_tint.rgb, vec3(highlight_cap), band);
 	DIFFUSE_LIGHT += ALBEDO * lit * LIGHT_COLOR * ATTENUATION;
 }

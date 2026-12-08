@@ -1,12 +1,12 @@
 extends Node3D
 
 ## Layered 2.5D Parallax Backdrop for Crescent Driver.
-## Loads a district's sliced GPT art texture at runtime and applies a deep twilight-slate readability tint
+## Loads a district's sliced GPT art texture at runtime and applies a light mood haze (see daylight_haze)
 ## so foreground cyan/gold kinetic constructs and pearl-white armor dominate every frame.
 ## In the Skylight Engine finale, brighten_for_dawn() smoothly lifts the tint to sunlit dawn!
 
 @export var texture_path: String = "res://assets/textures/parallax/sunline_backdrop.png"
-@export var twilight_tint: Color = Color(0.32, 0.40, 0.58, 1.0)
+@export var twilight_tint: Color = Color(0.80, 0.86, 0.94, 1.0)
 @export var parallax_depth: float = -12.0
 @export var quad_size: Vector2 = Vector2(36.0, 18.0)
 
@@ -17,12 +17,18 @@ var _base_x: float = 0.0
 func _ready() -> void:
 	_build_backdrop()
 
-func configure(tex_path: String, tint: Color = Color(0.32, 0.40, 0.58, 1.0), depth: float = -12.0) -> void:
+func configure(tex_path: String, tint: Color = Color(0.80, 0.86, 0.94, 1.0), depth: float = -12.0) -> void:
 	texture_path = tex_path
-	twilight_tint = tint
+	twilight_tint = daylight_haze(tint)
 	parallax_depth = depth
 	if _quad != null:
 		_apply_texture_and_tint()
+
+## Clarity rule (MM11 / Dual Override): backdrops stay bright but lower-contrast than the play
+## layer. A district's mood hue is kept as a light haze instead of a dark multiply.
+static func daylight_haze(mood: Color) -> Color:
+	var h := mood.lerp(Color(1, 1, 1, 1), 0.62)
+	return Color(h.r * 0.92, h.g * 0.92, h.b * 0.92, mood.a)
 
 func _build_backdrop() -> void:
 	if _quad != null:

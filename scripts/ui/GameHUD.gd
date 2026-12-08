@@ -5,6 +5,7 @@ extends CanvasLayer
 ## lagging Boss HP chip-drain bar, live DMC-style Combat Rank badge, and auto-switching Controller/KB glyphs.
 
 const KineticThemeScript = preload("res://scripts/ui/KineticTheme.gd")
+const HudPanelsScript = preload("res://scripts/ui/HudPanels.gd")
 
 @onready var hp_bar: ProgressBar = $Root/TopLeft/IntegrityBar
 @onready var energy_bar: ProgressBar = $Root/TopLeft/EnergyBar
@@ -20,6 +21,9 @@ var _run_label: Label = null
 var _glyph_label: Label = null
 var _style_badge: Label = null
 var _boss_lag_bar: ProgressBar = null
+var _panels: Control = null
+var bound_player: Node = null
+var air_boosts_shown: int = 2
 
 var style_points: float = 0.0
 var style_rank: String = "C"
@@ -93,6 +97,18 @@ func _ensure_extra_hud() -> void:
 		_glyph_label.text = KineticThemeScript.get_glyph_hint(dev)
 		root.add_child(_glyph_label)
 
+	if _panels == null:
+		# Painted mockup panels replace the plain bars visually; the bars stay as the data model.
+		_panels = HudPanelsScript.new()
+		_panels.name = "HudPanels"
+		_panels.hud = self
+		root.add_child(_panels)
+		var top_left := root.get_node_or_null("TopLeft") as CanvasItem
+		if top_left != null:
+			top_left.modulate.a = 0.0
+		if boss_box != null:
+			boss_box.modulate.a = 0.0
+
 	if boss_box != null and boss_bar != null and _boss_lag_bar == null:
 		_boss_lag_bar = ProgressBar.new()
 		_boss_lag_bar.name = "BossLagBar"
@@ -159,6 +175,7 @@ func _refresh_status_label() -> void:
 func bind_player(player: Node) -> void:
 	if player == null:
 		return
+	bound_player = player
 	if player.has_signal("integrity_changed"):
 		player.integrity_changed.connect(_on_hp)
 	if player.has_signal("energy_changed"):
@@ -201,6 +218,7 @@ func _on_energy(v: float) -> void:
 		energy_bar.value = v
 
 func _on_boosts(count: int) -> void:
+	air_boosts_shown = count
 	if boost_label:
 		boost_label.text = "THRUSTERS: " + ("◆ ".repeat(maxi(0, count)) + "◇ ".repeat(maxi(0, 2 - count))).strip_edges()
 
