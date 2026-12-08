@@ -27,6 +27,7 @@ static func make_box(bg: Color, border: Color, border_w: int = 2, corner_r: int 
 static func build_theme() -> Theme:
 	var th := Theme.new()
 	th.default_font_size = 16
+	th.default_font = load("res://scripts/ui/HudPanels.gd").make_font(700, 92)
 
 	# Panels
 	th.set_stylebox("panel", "PanelContainer", make_box(BG_PANEL, BORDER_CYAN, 2, 8, 18, 14))
