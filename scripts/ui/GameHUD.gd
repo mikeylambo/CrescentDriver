@@ -22,6 +22,7 @@ var _style_badge: Label = null
 var _boss_lag_bar: ProgressBar = null
 var _air_rings: Control
 var _air_charges := 2
+var _pendulum_style := false
 
 var style_points: float = 0.0
 var style_rank: String = "C"
@@ -213,12 +214,42 @@ func _on_boosts(count: int) -> void:
 	if _air_rings != null:
 		_air_rings.queue_redraw()
 
+func use_pendulum_style() -> void:
+	_pendulum_style = true
+	KineticThemeScript.style_progress_bar(hp_bar, Color("#a5e833"), Color("#526e25"))
+	KineticThemeScript.style_progress_bar(energy_bar, Color("#1be5fa"), Color("#388297"))
+	var bezel := Control.new()
+	bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	$Root.add_child(bezel)
+	$Root.move_child(bezel, 0)
+	bezel.draw.connect(func():
+		var points := PackedVector2Array([Vector2(17, 9), Vector2(294, 9), Vector2(308, 22),
+			Vector2(294, 82), Vector2(17, 82), Vector2(8, 70), Vector2(8, 23)])
+		bezel.draw_colored_polygon(points, Color(0.03, 0.08, 0.18, 0.95))
+		points.append(points[0])
+		bezel.draw_polyline(points, Color("#69e8ff"), 2.0, true))
+	for bar in [hp_bar, energy_bar]:
+		var dividers := Control.new()
+		dividers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_child(dividers)
+		dividers.draw.connect(func():
+			for segment in range(1, 10):
+				var x: float = bar.size.x * float(segment) / 10.0
+				dividers.draw_line(Vector2(x + 2, 2), Vector2(x - 2, bar.size.y - 2), Color(0.04, 0.09, 0.18, 0.80), 1.5, true))
+		bar.resized.connect(dividers.queue_redraw)
+	if _air_rings != null:
+		_air_rings.queue_redraw()
+
 func _draw_air_rings() -> void:
 	for i in range(2):
 		var center := Vector2(9 + 20 * i, 11)
 		var color := Color(1.0, 0.76, 0.24) if i < _air_charges else Color(0.48, 0.53, 0.62)
-		_air_rings.draw_circle(center, 7.5, Color(0.04, 0.10, 0.18, 0.92), true, -1.0, true)
-		_air_rings.draw_arc(center, 6.0, 0.0, TAU, 24, color, 2.0, true)
+		if _pendulum_style:
+			_air_rings.draw_polyline(PackedVector2Array([center + Vector2(-4, -5), center + Vector2(2, 0),
+				center + Vector2(-4, 5)]), color, 2.8, true)
+		else:
+			_air_rings.draw_circle(center, 7.5, Color(0.04, 0.10, 0.18, 0.92), true, -1.0, true)
+			_air_rings.draw_arc(center, 6.0, 0.0, TAU, 24, color, 2.0, true)
 
 func _on_mode_changed(new_mode: String) -> void:
 	_last_status = "%s MODE · Ready" % new_mode.to_upper()

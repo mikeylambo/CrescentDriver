@@ -6,7 +6,7 @@ func _initialize() -> void:
 	call_deferred("_verify")
 
 func _verify() -> void:
-	for path in ["SunlineSkyway", "SunrailPractice", "BenchmarkRoom"]:
+	for path in ["SunlineSkyway", "SunrailPractice", "PendulumPractice", "BenchmarkRoom"]:
 		var stage := (load("res://scenes/stages/%s.tscn" % path) as PackedScene).instantiate()
 		root.add_child(stage)
 		var rig := stage.get_node_or_null("CrescentPlayer/VisualRoot/HeroRig")

@@ -7,10 +7,10 @@
 [ext_resource type="Shader" path="res://scripts/visual/ToonShader.gdshader" id="6_toon"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat_pen"]
-sky_top_color = Color(0.11, 0.08, 0.06, 1)
-sky_horizon_color = Color(0.28, 0.19, 0.10, 1)
-ground_bottom_color = Color(0.06, 0.05, 0.04, 1)
-ground_horizon_color = Color(0.28, 0.19, 0.10, 1)
+sky_top_color = Color(0.40, 0.67, 0.90, 1)
+sky_horizon_color = Color(0.73, 0.85, 0.93, 1)
+ground_bottom_color = Color(0.40, 0.52, 0.68, 1)
+ground_horizon_color = Color(0.73, 0.85, 0.93, 1)
 
 [sub_resource type="Sky" id="Sky_pen"]
 sky_material = SubResource("SkyMat_pen")

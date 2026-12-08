@@ -8,6 +8,7 @@ signal phase_changed(new_phase: int)
 signal hp_changed(hp: int, max_hp: int)
 signal boss_defeated
 
+var award_afterimage := true
 var phase: int = 1
 var adaptation: String = "balanced"
 var game_state_override: Node = null
@@ -23,24 +24,30 @@ func _init() -> void:
 	contact_damage = 14
 
 func _build_mesh() -> void:
-	var mat_gold := HeroRigScript.make_toon_mat(Color(1.0, 0.62, 0.0), Color(1.0, 0.68, 0.10), 1.4)
-	var mat_white := HeroRigScript.make_toon_mat(Color(0.96, 0.95, 0.94))
-
-	var body := MeshInstance3D.new()
-	var cm := CapsuleMesh.new()
-	cm.radius = 0.24
-	cm.height = 0.85
-	body.mesh = cm
-	body.material_override = mat_white
-	add_child(body)
-
-	var visor := MeshInstance3D.new()
-	var pm := PrismMesh.new()
-	pm.size = Vector3(0.45, 0.18, 0.28)
-	visor.mesh = pm
-	visor.position = Vector3(0, 0.36, 0)
-	visor.material_override = mat_gold
-	add_child(visor)
+	var pearl := Color("#f6f2ee")
+	var gold := Color("#ff9e00")
+	var suit := Color("#232638")
+	var art = preload("res://scripts/visual/PendulumDeckArt.gd")
+	var torso := CapsuleMesh.new()
+	torso.radius = 0.20
+	torso.height = 0.42
+	art.part(self, torso, Vector3(0, 0, 0), suit)
+	art.box(self, Vector3(0.42, 0.19, 0.29), Vector3(0, 0.13, 0), pearl)
+	var head := SphereMesh.new()
+	head.radius = 0.145
+	head.height = 0.29
+	art.part(self, head, Vector3(0, 0.34, 0), Color("#a56a43"))
+	var visor := PrismMesh.new()
+	visor.size = Vector3(0.35, 0.15, 0.18)
+	art.part(self, visor, Vector3(0, 0.43, 0.11), gold).rotation_degrees.z = 180.0
+	for side in [-1.0, 1.0]:
+		art.box(self, Vector3(0.11, 0.28, 0.12), Vector3(side * 0.24, -0.01, 0), suit).rotation_degrees.z = side * 16.0
+		art.box(self, Vector3(0.13, 0.29, 0.14), Vector3(side * 0.12, -0.25, 0), suit)
+		art.box(self, Vector3(0.17, 0.15, 0.23), Vector3(side * 0.14, -0.42, 0), pearl)
+		var turbine := TorusMesh.new()
+		turbine.inner_radius = 0.06
+		turbine.outer_radius = 0.087
+		art.part(self, turbine, Vector3(side * 0.14, -0.40, 0.13), gold).rotation_degrees.x = 90.0
 
 func reset_encounter() -> void:
 	hp = max_hp
@@ -65,7 +72,7 @@ func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radia
 	if hp <= 0:
 		var gs := game_state_override if game_state_override != null else (get_node_or_null("/root/GameState") if is_inside_tree() else null)
 		var is_boss_rush := (gs != null and "run_mode" in gs and str(gs.run_mode) == "boss_rush")
-		if gs != null and not is_boss_rush:
+		if award_afterimage and gs != null and not is_boss_rush:
 			gs.afterimage_unlocked = true
 			var sm := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
 			if sm != null:

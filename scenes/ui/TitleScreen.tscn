@@ -64,6 +64,10 @@ text = "Story Campaign · District Select"
 layout_mode = 2
 text = "Practice Sunrail Ascent + Kanon"
 
+[node name="PendulumPracticeBtn" type="Button" parent="Center/VBox"]
+layout_mode = 2
+text = "Practice Pendulum Works + Zippora"
+
 [node name="ModesBtn" type="Button" parent="Center/VBox"]
 layout_mode = 2
 text = "Mastery Modes (Time Attack · Style · Boss Rush · Challenges)"

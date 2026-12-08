@@ -1,9 +1,12 @@
 extends AnimatableBody3D
 
 ## Each district's pit has a different traveling foothold.
+const PendulumDeckArt = preload("res://scripts/visual/PendulumDeckArt.gd")
+
 var district_id := "pendulum"
 var _elapsed := 0.0
 var _arm: MeshInstance3D
+var _pivot: MeshInstance3D
 
 func _ready() -> void:
 	collision_layer = 2
@@ -21,13 +24,25 @@ func _ready() -> void:
 			accent = Color(0.15, 0.93, 0.59)
 		"keystone":
 			accent = Color(0.65, 0.43, 1.0)
-	_add_box(box.size, Vector3.ZERO, Color(0.85, 0.90, 0.98))
-	_add_box(Vector3(2.22, 0.06, 0.05), Vector3(0, 0.08, 0.71), accent)
-	_add_box(Vector3(1.58, 0.13, 0.85), Vector3(0, -0.16, 0), accent)
 	if district_id == "pendulum":
-		_arm = _add_box(Vector3(0.10, 1.0, 0.10), Vector3.ZERO, accent)
+		PendulumDeckArt.finish_deck(self, box.size)
+		_arm = PendulumDeckArt.box(self, Vector3(0.14, 1.0, 0.10), Vector3.ZERO, PendulumDeckArt.BRASS)
+		var pin := CylinderMesh.new()
+		pin.top_radius = 0.21
+		pin.bottom_radius = 0.21
+		pin.height = 0.14
+		_pivot = PendulumDeckArt.part(get_parent(), pin, Vector3(0, 4.25, -0.72), PendulumDeckArt.AMBER)
+		_pivot.rotation_degrees.x = 90.0
+	else:
+		_add_box(box.size, Vector3.ZERO, Color(0.85, 0.90, 0.98))
+		_add_box(Vector3(2.22, 0.06, 0.05), Vector3(0, 0.08, 0.71), accent)
+		_add_box(Vector3(1.58, 0.13, 0.85), Vector3(0, -0.16, 0), accent)
 	position = _route_position()
 	_update_arm()
+
+func _exit_tree() -> void:
+	if is_instance_valid(_pivot):
+		_pivot.queue_free()
 
 func _physics_process(delta: float) -> void:
 	_elapsed += delta
