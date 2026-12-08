@@ -216,6 +216,39 @@ func show_boss(title: String, hp: int, max_hp: int) -> void:
 		if was_hidden or hp > _boss_lag_bar.value:
 			_boss_lag_bar.value = hp
 
+## Sector cleared → pulsing "GO" chevrons at the right edge, where the exit is.
+var _go_lbl: Label = null
+var _go_tw: Tween = null
+
+func show_go(on: bool) -> void:
+	if _go_lbl == null:
+		if not on:
+			return
+		_go_lbl = Label.new()
+		_go_lbl.name = "GoPrompt"
+		_go_lbl.text = "GO ›››"
+		_go_lbl.add_theme_font_override("font", load("res://scripts/ui/HudPanels.gd").make_font(800, 88))
+		_go_lbl.add_theme_font_size_override("font_size", 46)
+		_go_lbl.add_theme_color_override("font_color", Color(1.0, 0.8, 0.25))
+		_go_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.12))
+		_go_lbl.add_theme_constant_override("outline_size", 10)
+		_go_lbl.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		_go_lbl.offset_left = -220
+		_go_lbl.offset_right = -36
+		_go_lbl.offset_top = -40
+		_go_lbl.offset_bottom = 20
+		_go_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_go_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_go_lbl)
+	if _go_tw != null:
+		_go_tw.kill()
+	_go_lbl.visible = on
+	if on:
+		_go_lbl.modulate.a = 1.0
+		_go_tw = _go_lbl.create_tween().set_loops()
+		_go_tw.tween_property(_go_lbl, "offset_left", -200.0, 0.35).set_trans(Tween.TRANS_SINE)
+		_go_tw.tween_property(_go_lbl, "offset_left", -220.0, 0.35).set_trans(Tween.TRANS_SINE)
+
 func hide_boss() -> void:
 	if boss_box != null:
 		boss_box.visible = false

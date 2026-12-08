@@ -162,6 +162,11 @@ func load_sector(index: int) -> void:
 		victory_overlay.visible = false
 	if hud != null and hud.has_method("hide_boss"):
 		hud.hide_boss()
+	if hud != null and hud.has_method("show_go"):
+		hud.show_go(false)
+	var jm_t := get_node_or_null("/root/JuiceManager") if is_inside_tree() else null
+	if jm_t != null and index > 0:
+		jm_t.trigger_flash(Color(0.85, 0.95, 1.0), 0.35, 0.18)  # soft cut between arenas
 	if player != null and player.has_method("reset_for_sector"):
 		player.set_physics_process(true)
 		player.set_process_unhandled_input(true)
@@ -280,8 +285,20 @@ func _check_sector_clear() -> void:
 	for c in _active_entities.get_children():
 		if is_instance_valid(c) and not c.is_queued_for_deletion() and c.is_in_group("enemies"):
 			remaining += 1
-	if remaining == 0:
+	if remaining == 0 and not sector_cleared:
 		sector_cleared = true
+		_announce_clear()
+
+## Tell the player the arena is done and where to go; the exit is the right edge.
+func _announce_clear() -> void:
+	if hud != null and hud.has_method("show_go"):
+		hud.show_go(true)
+	var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+	if am != null and am.has_method("play_sfx"):
+		am.play_sfx("victory")
+	var jm := get_node_or_null("/root/JuiceManager") if is_inside_tree() else null
+	if jm != null and player != null:
+		jm.spawn_callout(player.global_position + Vector3(0, 1.4, 0), "CLEAR", Color(1.0, 0.8, 0.25), 1.2)
 
 func _on_player_defeated() -> void:
 	if sector_cleared and current_sector == 3:
