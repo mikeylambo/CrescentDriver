@@ -4,3 +4,9 @@
 .DS_Store
 build/
 .vercel/
+# Track GLB import settings: they carry the SkeletonProfileHumanoid bone maps (retargeting).
+!assets/animations/*.glb.import
+!assets/models/**/*.glb.import
+# Textures Godot extracts from the GLBs on import (regenerated locally).
+assets/models/characters/*_[0-9].jpg
+assets/models/characters/*_Image_[0-9].png

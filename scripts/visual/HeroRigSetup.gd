@@ -6,7 +6,10 @@ extends Node3D
 
 const TOON_SHADER := preload("res://scripts/visual/ToonShader.gdshader")
 const ANIM_LIB_PATH := "res://assets/animations/exported-model.glb"
-const HERO_MODEL_PATH := "res://assets/models/crescent_hero.glb"
+const HERO_MODEL_PATH := "res://assets/models/characters/Crescent_rigged.glb"
+## Meshy rig is 1.70 m; gameplay hero stands ~1.0 m like the placeholder.
+const HERO_MODEL_HEIGHT_M := 1.70
+const HERO_TARGET_HEIGHT_M := 1.0
 
 var active_anim: String = "Idle_A"
 var using_meshy_model: bool = false
@@ -54,6 +57,14 @@ func try_load_meshy_model(model_path: String = HERO_MODEL_PATH) -> bool:
 		if c != _anim_player:
 			c.queue_free()
 	inst.name = "MeshyHeroModel"
+	# Both rigs are retargeted to SkeletonProfileHumanoid (%GeneralSkeleton) at import
+	# via res://data/retarget/*_bone_map.tres, so Mixamo clips drive this skeleton directly.
+	var s := HERO_TARGET_HEIGHT_M / HERO_MODEL_HEIGHT_M
+	inst.scale = Vector3(s, s, s)
+	inst.rotation_degrees.y = 90.0  # model faces +Z; VisualRoot flips by facing, so face +X
+	var own_ap := inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if own_ap != null:
+		own_ap.stop()
 	add_child(inst)
 	using_meshy_model = true
 	if _anim_player != null:
