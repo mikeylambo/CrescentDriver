@@ -96,3 +96,7 @@ texture={
 "compress/mode": 1,
 "process/size_limit": 2048
 }
+
+[editor]
+
+export/convert_text_resources_to_binary=false
