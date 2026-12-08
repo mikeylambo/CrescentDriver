@@ -1,20 +1,28 @@
 extends CanvasLayer
 
-## Live Pause & Accessibility Menu (Esc / Start).
-## Persists accessibility & audio preferences immediately via SaveManager.
+## Pillar 3 & 9 — Bespoke Kinetic Pause, Accessibility, Difficulty & Key Remapping Menu (Esc / Start).
+## Persists all settings immediately to the active Save Slot via SaveManager.
+
+const KineticThemeScript = preload("res://scripts/ui/KineticTheme.gd")
 
 var restart_scene_path: String = ""
 var is_open: bool = false
+var _rebinding_action: String = ""
 
 var _panel: PanelContainer = null
 var _resume_btn: Button = null
 var _flashes_chk: CheckButton = null
 var _shake_chk: CheckButton = null
 var _haptics_chk: CheckButton = null
+var _cb_chk: CheckButton = null
 var _inf_energy_chk: CheckButton = null
 var _mode_btn: Button = null
+var _diff_btn: Button = null
+var _assist_btn: Button = null
+var _deadzone_btn: Button = null
 var _sfx_btn: Button = null
 var _music_btn: Button = null
+var _rebind_btns: Dictionary = {}
 
 func _ready() -> void:
 	layer = 20
@@ -23,6 +31,19 @@ func _ready() -> void:
 	visible = false
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Capture key press while live-rebinding an action
+	if is_open and _rebinding_action != "" and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode != KEY_ESCAPE:
+			var gs := get_node_or_null("/root/GameState")
+			if gs != null and gs.has_method("rebind_action_key"):
+				gs.rebind_action_key(_rebinding_action, event.keycode)
+				_persist()
+		_rebinding_action = ""
+		_sync_from_state()
+		if is_inside_tree() and get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
+
 	var is_esc: bool = (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
 	if event.is_action_pressed("pause") or is_esc:
 		if not is_open:
@@ -50,6 +71,7 @@ func open_menu() -> void:
 		var p := parent.get_node_or_null("CrescentPlayer")
 		if p != null and p.has_method("cancel_active_draw"):
 			p.cancel_active_draw()
+	_rebinding_action = ""
 	is_open = true
 	visible = true
 	_sync_from_state()
@@ -59,6 +81,7 @@ func open_menu() -> void:
 		_resume_btn.grab_focus()
 
 func close_menu() -> void:
+	_rebinding_action = ""
 	is_open = false
 	visible = false
 	if is_inside_tree():
@@ -67,39 +90,68 @@ func close_menu() -> void:
 func _build_ui() -> void:
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.03, 0.06, 0.12, 0.72)
+	bg.color = Color(0.02, 0.05, 0.11, 0.78)
 	add_child(bg)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.theme = KineticThemeScript.build_theme()
 	add_child(center)
 
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(440, 420)
+	_panel.custom_minimum_size = Vector2(540, 580)
 	center.add_child(_panel)
 
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(500, 540)
+	_panel.add_child(scroll)
+
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
-	_panel.add_child(vb)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 6)
+	scroll.add_child(vb)
 
 	var heading := Label.new()
-	heading.text = "PAUSED · ACCESSIBILITY & AUDIO"
+	heading.text = "PAUSED · SETTINGS, ACCESSIBILITY & CONTROLS"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.modulate = Color(0.45, 0.94, 1.0)
 	vb.add_child(heading)
+
+	var top_row := HBoxContainer.new()
+	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_row.add_theme_constant_override("separation", 8)
+	vb.add_child(top_row)
 
 	_resume_btn = Button.new()
 	_resume_btn.text = "Resume"
 	_resume_btn.pressed.connect(close_menu)
-	vb.add_child(_resume_btn)
+	top_row.add_child(_resume_btn)
 
 	var restart_btn := Button.new()
-	restart_btn.text = "Restart Stage"
+	restart_btn.text = "Restart"
 	restart_btn.pressed.connect(_on_restart)
-	vb.add_child(restart_btn)
+	top_row.add_child(restart_btn)
+
+	var hub_btn := Button.new()
+	hub_btn.text = "Return to Hub"
+	hub_btn.pressed.connect(_on_hub)
+	top_row.add_child(hub_btn)
+
+	_diff_btn = Button.new()
+	_diff_btn.pressed.connect(_on_cycle_difficulty)
+	vb.add_child(_diff_btn)
 
 	_mode_btn = Button.new()
 	_mode_btn.pressed.connect(_on_toggle_mode)
 	vb.add_child(_mode_btn)
+
+	_assist_btn = Button.new()
+	_assist_btn.pressed.connect(_on_cycle_assist)
+	vb.add_child(_assist_btn)
+
+	_deadzone_btn = Button.new()
+	_deadzone_btn.pressed.connect(_on_cycle_deadzone)
+	vb.add_child(_deadzone_btn)
 
 	_flashes_chk = CheckButton.new()
 	_flashes_chk.text = "Reduce Flashes"
@@ -116,23 +168,58 @@ func _build_ui() -> void:
 	_haptics_chk.toggled.connect(func(v: bool): _set_gs_prop("haptics_enabled", v))
 	vb.add_child(_haptics_chk)
 
+	_cb_chk = CheckButton.new()
+	_cb_chk.text = "Colorblind Telegraph Shapes"
+	_cb_chk.toggled.connect(func(v: bool): _set_gs_prop("colorblind_shapes", v))
+	vb.add_child(_cb_chk)
+
 	_inf_energy_chk = CheckButton.new()
 	_inf_energy_chk.text = "Assist: Infinite Energy"
 	_inf_energy_chk.toggled.connect(func(v: bool): _set_gs_prop("infinite_energy", v))
 	vb.add_child(_inf_energy_chk)
 
+	var audio_row := HBoxContainer.new()
+	audio_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	audio_row.add_theme_constant_override("separation", 8)
+	vb.add_child(audio_row)
+
 	_sfx_btn = Button.new()
 	_sfx_btn.pressed.connect(_on_cycle_sfx)
-	vb.add_child(_sfx_btn)
+	audio_row.add_child(_sfx_btn)
 
 	_music_btn = Button.new()
 	_music_btn.pressed.connect(_on_cycle_music)
-	vb.add_child(_music_btn)
+	audio_row.add_child(_music_btn)
 
-	var hub_btn := Button.new()
-	hub_btn.text = "Return to District Select"
-	hub_btn.pressed.connect(_on_hub)
-	vb.add_child(hub_btn)
+	var kb_lbl := Label.new()
+	kb_lbl.text = "KEYBOARD REMAPPING (Click, then press a key)"
+	kb_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kb_lbl.modulate = Color(1.0, 0.84, 0.34)
+	vb.add_child(kb_lbl)
+
+	for action_name in ["jump", "boost", "guard", "draw_trigger", "construct_modifier"]:
+		var b := Button.new()
+		var act := str(action_name)
+		b.pressed.connect(func(): _start_rebind(act))
+		vb.add_child(b)
+		_rebind_btns[act] = b
+
+	var reset_kb := Button.new()
+	reset_kb.text = "Reset Keybinds to Defaults"
+	reset_kb.pressed.connect(_on_reset_keybinds)
+	vb.add_child(reset_kb)
+
+func _start_rebind(action_name: String) -> void:
+	_rebinding_action = action_name
+	_sync_from_state()
+
+func _on_reset_keybinds() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs != null and gs.has_method("reset_keybinds"):
+		gs.reset_keybinds()
+		_persist()
+	_rebinding_action = ""
+	_sync_from_state()
 
 func _sync_from_state() -> void:
 	var gs := get_node_or_null("/root/GameState")
@@ -144,14 +231,32 @@ func _sync_from_state() -> void:
 		_shake_chk.set_pressed_no_signal(bool(gs.reduce_shake))
 	if _haptics_chk != null:
 		_haptics_chk.set_pressed_no_signal(bool(gs.haptics_enabled))
+	if _cb_chk != null and "colorblind_shapes" in gs:
+		_cb_chk.set_pressed_no_signal(bool(gs.colorblind_shapes))
 	if _inf_energy_chk != null:
 		_inf_energy_chk.set_pressed_no_signal(bool(gs.infinite_energy))
+	if _diff_btn != null and "difficulty" in gs:
+		_diff_btn.text = "Difficulty: %s (Click to Cycle)" % str(gs.difficulty).to_upper()
 	if _mode_btn != null:
-		_mode_btn.text = "Input Mode: %s (Click to Toggle)" % str(gs.mode).to_upper()
+		_mode_btn.text = "Draw Mode: %s (Click to Toggle)" % str(gs.mode).to_upper()
+	if _assist_btn != null:
+		_assist_btn.text = "Hybrid Shape Assist: %s" % str(gs.assist).to_upper()
+	if _deadzone_btn != null:
+		_deadzone_btn.text = "Stick Deadzone: %.2f" % float(gs.deadzone)
 	if _sfx_btn != null:
-		_sfx_btn.text = "SFX Volume: %d%%" % int(round(float(gs.sfx_volume) * 100.0))
+		_sfx_btn.text = "SFX: %d%%" % int(round(float(gs.sfx_volume) * 100.0))
 	if _music_btn != null:
-		_music_btn.text = "Music Volume: %d%%" % int(round(float(gs.music_volume) * 100.0))
+		_music_btn.text = "Music: %d%%" % int(round(float(gs.music_volume) * 100.0))
+
+	var labels := {"jump": "Jump", "boost": "Boost", "guard": "Guard/Parry", "draw_trigger": "Draw", "construct_modifier": "Overdrive"}
+	for act in _rebind_btns.keys():
+		var btn: Button = _rebind_btns[act]
+		if _rebinding_action == act:
+			btn.text = "%s: [PRESS ANY KEY · ESC TO CANCEL]" % labels.get(act, act)
+		else:
+			var code: int = int(gs.custom_keybinds.get(act, gs.DEFAULT_KEYBINDS.get(act, 0))) if "custom_keybinds" in gs else 0
+			var kname := OS.get_keycode_string(code) if code > 0 else "DEFAULT"
+			btn.text = "%s Key: [%s]" % [labels.get(act, act), kname]
 
 func _set_gs_prop(prop: String, val: Variant) -> void:
 	var gs := get_node_or_null("/root/GameState")
@@ -160,12 +265,46 @@ func _set_gs_prop(prop: String, val: Variant) -> void:
 	gs.set(prop, val)
 	_persist()
 
+func _on_cycle_difficulty() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null or not gs.has_method("set_difficulty"):
+		return
+	var order: Array[String] = ["story", "standard", "driven", "raw_master"]
+	var idx := order.find(str(gs.difficulty))
+	gs.set_difficulty(order[(idx + 1) % order.size()])
+	_persist()
+	_sync_from_state()
+
 func _on_toggle_mode() -> void:
 	var gs := get_node_or_null("/root/GameState")
 	if gs != null:
 		gs.toggle_mode()
 		_persist()
 		_sync_from_state()
+
+func _on_cycle_assist() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	var order: Array[String] = ["high", "mid", "low"]
+	var idx := order.find(str(gs.assist))
+	gs.assist = order[(idx + 1) % order.size()]
+	_persist()
+	_sync_from_state()
+
+func _on_cycle_deadzone() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	var steps: Array[float] = [0.15, 0.22, 0.30, 0.38, 0.48]
+	var next_v := 0.30
+	for i in range(steps.size()):
+		if absf(float(gs.deadzone) - steps[i]) < 0.04:
+			next_v = steps[(i + 1) % steps.size()]
+			break
+	gs.deadzone = next_v
+	_persist()
+	_sync_from_state()
 
 func _on_cycle_sfx() -> void:
 	var gs := get_node_or_null("/root/GameState")
@@ -201,14 +340,17 @@ func _persist() -> void:
 	var gs := get_node_or_null("/root/GameState")
 	var sm := get_node_or_null("/root/SaveManager")
 	if gs != null and sm != null:
-		sm.save_state(gs)
+		sm.save_slot(gs)
 	var am := get_node_or_null("/root/AudioManager")
 	if am != null and am.has_method("_apply_volumes"):
 		am._apply_volumes()
 
 func _on_restart() -> void:
 	close_menu()
-	if restart_scene_path != "" and is_inside_tree():
+	var st := get_node_or_null("/root/SceneTransition")
+	if restart_scene_path != "" and st != null and st.has_method("change_scene"):
+		st.change_scene(restart_scene_path)
+	elif restart_scene_path != "" and is_inside_tree():
 		get_tree().change_scene_to_file(restart_scene_path)
 	elif is_inside_tree():
 		get_tree().reload_current_scene()
@@ -218,4 +360,8 @@ func _on_hub() -> void:
 	if is_inside_tree():
 		var gs := get_node_or_null("/root/GameState")
 		var target := "res://scenes/ui/ModesHub.tscn" if (gs != null and "run_mode" in gs and str(gs.run_mode) != "story") else "res://scenes/ui/DistrictSelect.tscn"
-		get_tree().change_scene_to_file(target)
+		var st := get_node_or_null("/root/SceneTransition")
+		if st != null and st.has_method("change_scene"):
+			st.change_scene(target)
+		else:
+			get_tree().change_scene_to_file(target)

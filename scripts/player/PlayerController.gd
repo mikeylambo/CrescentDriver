@@ -319,15 +319,18 @@ func receive_hit(hit_kind: String, damage: int, attacker: Node = null) -> Dictio
 func apply_damage(amount: int) -> void:
 	if hurt_timer > 0.0:
 		return
+	var gs := _get_gs()
+	var dmg_mult: float = gs.get_damage_taken_mult() if gs != null and gs.has_method("get_damage_taken_mult") else 1.0
+	var scaled_dmg: int = maxi(1, int(round(float(amount) * dmg_mult)))
 	hurt_timer = cfg.hurt_invuln
-	integrity = clampi(integrity - amount, 0, 100)
+	integrity = clampi(integrity - scaled_dmg, 0, 100)
 	integrity_changed.emit(integrity)
 	var am_h := _get_audio()
 	if am_h != null and am_h.has_method("play_hit"):
-		am_h.play_hit(amount >= 15)
+		am_h.play_hit(scaled_dmg >= 15)
 	var jm_h := _get_juice()
 	if jm_h != null and jm_h.has_method("on_player_hurt"):
-		jm_h.on_player_hurt(global_position if is_inside_tree() else position, amount)
+		jm_h.on_player_hurt(global_position if is_inside_tree() else position, scaled_dmg)
 	_set_anim("Hit_Knockback")
 	if integrity <= 0:
 		_set_anim("Death_A")
@@ -541,18 +544,84 @@ func _handle_draw_input(delta: float) -> void:
 
 func _update_draw_preview() -> void:
 	var preview := get_node_or_null("DrawPreview") as MeshInstance3D
+	var shape_lbl := get_node_or_null("ShapePreviewLabel") as Label3D
+	if shape_lbl == null and is_inside_tree():
+		shape_lbl = Label3D.new()
+		shape_lbl.name = "ShapePreviewLabel"
+		shape_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		shape_lbl.no_depth_test = true
+		shape_lbl.font_size = 34
+		shape_lbl.pixel_size = 0.0075
+		shape_lbl.outline_size = 8
+		shape_lbl.outline_modulate = Color(0.03, 0.06, 0.14, 0.95)
+		shape_lbl.position = Vector3(0.0, 1.48, 0.25)
+		shape_lbl.visible = false
+		add_child(shape_lbl)
 	if preview == null:
 		return
 	if not is_drawing or stroke_points.size() < 2:
 		preview.visible = false
+		if shape_lbl != null:
+			shape_lbl.visible = false
 		return
 	preview.visible = true
+
+	# Live shape-lock preview & Fresh Ink / Raw color shift
+	var gs := _get_gs()
+	var mode_str: String = gs.mode if gs else "hybrid"
+	var assist_lvl: String = gs.assist if gs else "high"
+	var shape_info: Dictionary = GestureClassifierScript.classify(stroke_points, mode_str, assist_lvl, not is_mouse_drawing, cfg)
+	var stype: String = str(shape_info.get("type", "none"))
+	var is_raw_mode: bool = (mode_str == "raw" or bool(shape_info.get("is_raw", false)))
+	var ready_fresh: bool = (stype != "none")
+	var ribbon_col := Color(0.66, 0.38, 1.0) if is_raw_mode else (Color(1.0, 0.84, 0.26) if ready_fresh else Color(0.28, 0.95, 1.0))
+
+	var mat := preview.material_override as StandardMaterial3D
+	if mat == null:
+		mat = StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.emission_enabled = true
+		preview.material_override = mat
+	mat.albedo_color = ribbon_col
+	mat.emission = ribbon_col
+	mat.emission_energy_multiplier = 2.4 if ready_fresh else 1.6
+
+	# Tapered glowing 3D calligraphy ribbon
 	var im := ImmediateMesh.new()
-	im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-	for q in stroke_points:
-		im.surface_add_vertex(Vector3(facing * 0.65 + q.x * 0.65, 0.55 - q.y * 0.65, 0.1))
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	var n := stroke_points.size()
+	for i in range(n):
+		var q := stroke_points[i]
+		var cur := Vector2(facing * 0.65 + q.x * 0.65, 0.55 - q.y * 0.65)
+		var tan := Vector2.RIGHT
+		if i + 1 < n:
+			var qn := stroke_points[i + 1]
+			var nxt := Vector2(facing * 0.65 + qn.x * 0.65, 0.55 - qn.y * 0.65)
+			if nxt.distance_to(cur) > 0.0001:
+				tan = (nxt - cur).normalized()
+		elif i > 0:
+			var qp := stroke_points[i - 1]
+			var prv := Vector2(facing * 0.65 + qp.x * 0.65, 0.55 - qp.y * 0.65)
+			if cur.distance_to(prv) > 0.0001:
+				tan = (cur - prv).normalized()
+		var t_ratio := float(i) / float(maxi(1, n - 1))
+		var taper := sin(t_ratio * PI)
+		var half_w := lerpf(0.015, 0.055 if ready_fresh else 0.038, taper)
+		var perp := Vector2(-tan.y, tan.x) * half_w
+		im.surface_add_vertex(Vector3(cur.x + perp.x, cur.y + perp.y, 0.14))
+		im.surface_add_vertex(Vector3(cur.x - perp.x, cur.y - perp.y, 0.14))
 	im.surface_end()
 	preview.mesh = im
+
+	if shape_lbl != null:
+		if ready_fresh:
+			var badge := "✦ " if is_raw_mode else ("◆ " if stype == "line" else ("◗ " if stype == "crescent" else ("◎ " if stype == "circle" else "⌒ ")))
+			shape_lbl.text = "%s%s · FRESH" % [badge, str(shape_info.get("name", stype)).to_upper()]
+			shape_lbl.modulate = ribbon_col
+			shape_lbl.visible = true
+		else:
+			shape_lbl.visible = false
 
 func _process_pending_echoes(delta: float) -> void:
 	if pending_echoes.is_empty():

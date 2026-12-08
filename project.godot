@@ -12,6 +12,7 @@ GameState="*res://scripts/autoload/GameState.gd"
 SaveManager="*res://scripts/autoload/SaveManager.gd"
 AudioManager="*res://scripts/autoload/AudioManager.gd"
 JuiceManager="*res://scripts/autoload/JuiceManager.gd"
+SceneTransition="*res://scripts/autoload/SceneTransition.gd"
 
 [display]
 window/size/viewport_width=1280
