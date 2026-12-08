@@ -40,6 +40,15 @@ static func build_theme() -> Theme:
 	var btn_press := make_box(BG_BTN_PRESS, BORDER_GOLD, 2, 6, 16, 10)
 	var btn_dis := make_box(Color(0.07, 0.10, 0.16, 0.65), Color(0.20, 0.25, 0.34, 0.50), 1, 6, 16, 10)
 
+	# Slanted plates echo the HUD's parallelogram panels; focus = gold edge.
+	for sb in [btn_norm, btn_hover, btn_focus, btn_press, btn_dis]:
+		sb.skew = Vector2(0.22, 0.0)
+		sb.set_corner_radius_all(2)
+		sb.content_margin_left += 6
+		sb.content_margin_right += 6
+	btn_focus.border_width_left = 8
+	btn_focus.bg_color = Color(0.12, 0.24, 0.44, 1.0)
+
 	for cls in ["Button", "CheckButton"]:
 		th.set_stylebox("normal", cls, btn_norm)
 		th.set_stylebox("hover", cls, btn_hover)

@@ -4,6 +4,9 @@ extends CanvasLayer
 ## Persists all settings immediately to the active Save Slot via SaveManager.
 
 const KineticThemeScript = preload("res://scripts/ui/KineticTheme.gd")
+const MenuKit := preload("res://scripts/ui/MenuKit.gd")
+const InputTesterScript := preload("res://scripts/ui/InputTester.gd")
+var _tester: PanelContainer = null
 
 var restart_scene_path: String = ""
 var is_open: bool = false
@@ -48,6 +51,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 
+	if is_open and _tester != null and _tester.visible:
+		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+			MenuKit.sfx(self, "ui_back")
+			_close_tester()
+			get_viewport().set_input_as_handled()
+		return
+
 	var is_esc: bool = (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
 	if event.is_action_pressed("pause") or is_esc:
 		if not is_open:
@@ -83,8 +93,21 @@ func open_menu() -> void:
 		get_tree().paused = true
 	if _resume_btn != null and _resume_btn.is_inside_tree():
 		_resume_btn.grab_focus()
+	if _panel != null and _panel.is_inside_tree():
+		MenuKit.sfx(self, "ui_confirm")
+		_panel.pivot_offset = _panel.size * 0.5
+		_panel.scale = Vector2(0.94, 0.94)
+		_panel.modulate.a = 0.0
+		var tw := _panel.create_tween().set_parallel()
+		tw.tween_property(_panel, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_panel, "modulate:a", 1.0, 0.10)
 
 func close_menu() -> void:
+	if is_open:
+		MenuKit.sfx(self, "ui_back")
+	if _tester != null:
+		_tester.visible = false
+		_panel.visible = true
 	_rebinding_action = ""
 	is_open = false
 	visible = false
@@ -115,11 +138,7 @@ func _build_ui() -> void:
 	vb.add_theme_constant_override("separation", 6)
 	scroll.add_child(vb)
 
-	var heading := Label.new()
-	heading.text = "PAUSED · SETTINGS, ACCESSIBILITY & CONTROLS"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.modulate = Color(0.45, 0.94, 1.0)
-	vb.add_child(heading)
+	vb.add_child(MenuKit.make_heading("PAUSED", 44))
 
 	var top_row := HBoxContainer.new()
 	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -231,6 +250,37 @@ func _build_ui() -> void:
 	reset_kb.text = "Reset Keybinds to Defaults"
 	reset_kb.pressed.connect(_on_reset_keybinds)
 	vb.add_child(reset_kb)
+
+	var test_btn := Button.new()
+	test_btn.name = "ControllerTestBtn"
+	test_btn.text = "Controller Test (sticks, buttons, disconnects)"
+	test_btn.pressed.connect(_open_tester)
+	vb.add_child(test_btn)
+	vb.move_child(test_btn, replay.get_index() + 1)
+
+	_tester = InputTesterScript.new()
+	_tester.visible = false
+	center.add_child(_tester)
+
+	var i := 0
+	for b in vb.find_children("*", "BaseButton", true, false):
+		if b is Button and not (b is CheckButton):
+			MenuKit.wire_button(b as Button, i)
+		i += 1
+	for l in vb.get_children():
+		if l is Label:
+			(l as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			(l as Label).add_theme_color_override("font_color", MenuKit.GOLD)
+
+func _open_tester() -> void:
+	_panel.visible = false
+	_tester.visible = true
+
+func _close_tester() -> void:
+	_tester.visible = false
+	_panel.visible = true
+	if _resume_btn != null:
+		_resume_btn.grab_focus()
 
 ## Icon rows for the current device, read from the live InputMap (rebinds included).
 func _rebuild_controls() -> void:

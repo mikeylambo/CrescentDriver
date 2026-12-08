@@ -138,6 +138,11 @@ func _build_sfx_bank() -> void:
 	_streams["victory"] = _synth_arpeggio([523.25, 659.25, 783.99, 1046.5], 0.10, 0.38)
 	_streams["dawn"] = _synth_arpeggio([440.0, 554.37, 659.25, 880.0, 1108.73], 0.12, 0.42)
 	_streams["ambient_loop"] = _synth_ambient_loop()
+	# Menu UI: short, quiet, pitched so move < confirm and back falls.
+	_streams["ui_move"] = _synth_sweep(1250.0, 1500.0, 0.035, 0.16, 0.0)
+	_streams["ui_confirm"] = _synth_chord([880.0, 1318.5], 0.10, 0.26)
+	_streams["ui_back"] = _synth_sweep(700.0, 420.0, 0.07, 0.20, 0.0)
+	_streams["ui_deny"] = _synth_sweep(200.0, 160.0, 0.09, 0.26, 0.10)
 
 func _make_wav(pcm: PackedByteArray, loop: bool = false) -> AudioStreamWAV:
 	var wav := AudioStreamWAV.new()
