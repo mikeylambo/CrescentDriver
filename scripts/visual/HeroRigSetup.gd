@@ -64,6 +64,10 @@ func _ready() -> void:
 	if not try_load_meshy_model(HERO_MODEL_PATH):
 		_build_crescent_placeholder()
 	_try_load_mixamo_clips()
+	var n: Node = get_parent()
+	while n != null and not (n is CharacterBody3D):
+		n = n.get_parent()
+	_body = n as CharacterBody3D
 
 func try_load_meshy_model(model_path: String = HERO_MODEL_PATH) -> bool:
 	if model_path == "" or not ResourceLoader.exists(model_path):
@@ -89,16 +93,178 @@ func try_load_meshy_model(model_path: String = HERO_MODEL_PATH) -> bool:
 		own_ap.stop()
 	apply_toon_to_model(inst)
 	add_child(inst)
+	var sk := inst.find_child("GeneralSkeleton", true, false) as Skeleton3D
+	if sk != null:
+		var lift := HeadLift.new()
+		lift.name = "HeadLift"
+		sk.add_child(lift)
 	using_meshy_model = true
 	if _anim_player != null:
 		_anim_player.root_node = _anim_player.get_path_to(inst)
 	return true
 
+## Gameplay sends clip names (PlayerController.animation_state_changed). Each name maps to a
+## looping/held locomotion state (crossfaded), a full-body one-shot, or an upper-body one-shot
+## that plays over whatever the legs are doing — drawing and casting never freeze the run.
+const LOCO_CLIPS := {
+	"idle": "Idle_A", "run": "Sprint", "rise": "Jump_air", "fall": "Freefall",
+	"guard": "Defend", "draw": "Spell_Simple_Idle", "boost": "Flying_Forward_Super",
+	"shield_boost": "Flying_Forward_Super", "dead": "Death_A",
+}
+const LOOPING := ["idle", "run", "rise", "fall", "draw", "boost", "shield_boost"]
+const NAME_TO_LOCO := {
+	"Idle_A": "idle", "Run_Anime": "run", "Run": "run", "Jump_air": "air", "Jump_Start": "air",
+	"Defend": "guard", "Spell_Simple_Idle": "draw", "Flying_Forward_Super": "boost",
+	"Shield_Dash_RM": "shield_boost", "Death_A": "dead",
+}
+## Upper-body one-shots: [clip, hold seconds before fading out (0 = whole clip)].
+const UPPER_SHOTS := {
+	"Spell_Simple_Enter": ["Spell_Simple_Enter", 0.0], "Spell_Simple_Shoot": ["Spell_Simple_Shoot", 0.0],
+	"Power_Burst": ["Power_Burst", 0.55],
+}
+const FULL_SHOTS := {"Hit_Knockback": ["Hit_Knockback", 0.45], "Land": ["Jump_Land", 0.22]}
+const UPPER_BONES := ["Spine", "Chest", "UpperChest", "Neck", "Head",
+	"LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand",
+	"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]
+const RUN_REF_SPEED := 2.6
+const HeadLift := preload("res://scripts/visual/HeadLift.gd")  # m/s at which the run clip plays at 1x
+const XFADE := 0.12
+
+var _tree: AnimationTree = null
+var _loco_state := "idle"
+var _shot_timers := {"full": 0.0, "upper": 0.0}
+var _was_air := false
+var _body: CharacterBody3D = null
+
 func play_anim(clip_name: String) -> void:
 	active_anim = clip_name
-	if _anim_player != null and _anim_player.has_animation(clip_name):
-		_anim_player.play(clip_name)
-	# Expressive silhouette feedback on placeholder rig only (don't stack tilts over Meshy skeletal clips)
+	if _tree == null:
+		_placeholder_tilt(clip_name)
+		return
+	if UPPER_SHOTS.has(clip_name):
+		_fire("upper", UPPER_SHOTS[clip_name][0], UPPER_SHOTS[clip_name][1])
+	elif FULL_SHOTS.has(clip_name):
+		_fire("full", FULL_SHOTS[clip_name][0], FULL_SHOTS[clip_name][1])
+	elif NAME_TO_LOCO.has(clip_name):
+		if _loco_state == "dead" and _body != null and int(_body.get("integrity")) <= 0:
+			return  # stay down until the sector resets health
+		_loco_state = NAME_TO_LOCO[clip_name]
+		if _loco_state == "dead":
+			_cancel_shots()
+
+func current_loco() -> String:
+	if _tree == null:
+		return ""
+	return str(_tree.get("parameters/loco/current_state"))
+
+func _fire(slot: String, clip: String, hold: float) -> void:
+	if not _anim_player.has_animation(clip):
+		return
+	var node := (_tree.tree_root as AnimationNodeBlendTree).get_node(slot + "_anim") as AnimationNodeAnimation
+	node.animation = clip
+	_tree.set("parameters/%s/request" % slot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	_shot_timers[slot] = hold
+
+func _cancel_shots() -> void:
+	for slot in ["full", "upper"]:
+		_tree.set("parameters/%s/request" % slot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+		_shot_timers[slot] = 0.0
+
+func _process(delta: float) -> void:
+	if _tree == null:
+		return
+	for slot in _shot_timers:
+		if _shot_timers[slot] > 0.0:
+			_shot_timers[slot] -= delta
+			if _shot_timers[slot] <= 0.0:
+				_tree.set("parameters/%s/request" % slot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+	var vel := _body.velocity if _body != null else Vector3.ZERO
+	var on_floor := _body.is_on_floor() if _body != null else true
+	var target := _loco_state
+	if target == "air":
+		target = "rise" if vel.y > 0.5 else "fall"
+	if _was_air and on_floor and _loco_state in ["idle", "run"]:
+		_fire("full", "Jump_Land", FULL_SHOTS["Land"][1])
+	_was_air = not on_floor
+	if current_loco() != target:
+		_tree.set("parameters/loco/transition_request", target)
+	var ts := 1.0
+	if target == "run":
+		ts = clampf(absf(vel.x) / RUN_REF_SPEED, 0.7, 1.6)
+	_tree.set("parameters/loco_ts/scale", ts)
+
+func _build_tree() -> void:
+	for st in LOCO_CLIPS:
+		var a := _anim_player.get_animation(LOCO_CLIPS[st])
+		if a != null and st in LOOPING:
+			a.loop_mode = Animation.LOOP_LINEAR
+	var bt := AnimationNodeBlendTree.new()
+	var loco := AnimationNodeTransition.new()
+	loco.xfade_time = XFADE
+	var i := 0
+	for st in LOCO_CLIPS:
+		loco.add_input(st)
+		var an := AnimationNodeAnimation.new()
+		an.animation = LOCO_CLIPS[st]
+		bt.add_node("a_" + st, an, Vector2(0, i * 60))
+		i += 1
+	bt.add_node("loco", loco, Vector2(250, 0))
+	i = 0
+	for st in LOCO_CLIPS:
+		bt.connect_node("loco", i, "a_" + st)
+		i += 1
+	bt.add_node("loco_ts", AnimationNodeTimeScale.new(), Vector2(400, 0))
+	bt.connect_node("loco_ts", 0, "loco")
+	var full := AnimationNodeOneShot.new()
+	full.fadein_time = 0.05
+	full.fadeout_time = 0.15
+	bt.add_node("full", full, Vector2(550, 0))
+	bt.add_node("full_anim", AnimationNodeAnimation.new(), Vector2(400, 150))
+	bt.connect_node("full", 0, "loco_ts")
+	bt.connect_node("full", 1, "full_anim")
+	var upper := AnimationNodeOneShot.new()
+	upper.fadein_time = 0.06
+	upper.fadeout_time = 0.18
+	upper.filter_enabled = true
+	for path in _upper_track_paths():
+		upper.set_filter_path(path, true)
+	bt.add_node("upper", upper, Vector2(700, 0))
+	bt.add_node("upper_anim", AnimationNodeAnimation.new(), Vector2(550, 150))
+	bt.connect_node("upper", 0, "full")
+	bt.connect_node("upper", 1, "upper_anim")
+	bt.connect_node("output", 0, "upper")
+	_tree = AnimationTree.new()
+	_tree.name = "HeroAnimTree"
+	add_child(_tree)
+	_tree.anim_player = _tree.get_path_to(_anim_player)
+	_tree.tree_root = bt
+	_tree.root_node = _anim_player.root_node
+	_tree.active = true
+	_anim_player.stop()
+
+func _upper_track_paths() -> Array:
+	var out := []
+	var a := _anim_player.get_animation("Spell_Simple_Shoot")
+	if a == null:
+		return out
+	for t in a.get_track_count():
+		var path := a.track_get_path(t)
+		var bone := str(path.get_concatenated_subnames())
+		if bone in UPPER_BONES:
+			out.append(path)
+	return out
+
+## Tool hook (tools/anim/clip_sheet.gd): freeze a clip at a phase 0..1, bypassing the tree.
+func debug_pose(clip: String, phase: float) -> void:
+	if _anim_player == null or not _anim_player.has_animation(clip):
+		return
+	if _tree != null:
+		_tree.active = false
+	_anim_player.play(clip)
+	_anim_player.seek(_anim_player.get_animation(clip).length * phase, true)
+	_anim_player.pause()
+
+func _placeholder_tilt(clip_name: String) -> void:
 	if using_meshy_model:
 		rotation_degrees.z = 0.0
 		return
@@ -133,6 +299,7 @@ func _try_load_mixamo_clips() -> void:
 		var meshy := get_node_or_null("MeshyHeroModel")
 		if meshy != null:
 			_anim_player.root_node = _anim_player.get_path_to(meshy)
+			_build_tree()
 	inst.free()
 
 func _build_crescent_placeholder() -> void:
