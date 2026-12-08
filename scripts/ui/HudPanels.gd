@@ -311,6 +311,14 @@ func _draw_status(vp: Vector2) -> void:
 	var rtx: Texture2D = tex.get("rule_" + _rule_shown)
 	var rw := (rtx.get_width() * 50.0 / rtx.get_height()) if rtx != null else 150.0
 	_draw_badge("rule_" + _rule_shown, Vector2(lerpf(-200.0, 26.0 + rw * 0.5, ease(clampf(_intro * 1.3 - 0.4, 0.0, 1.0), -2.4)), 254.0), 50.0, Vector2(1.0, flip), rmod)
+	# Style rank + meter: Style Trials only (GDD: avoid rank-anxiety in Story / other modes)
+	var gs := get_node_or_null("/root/GameState")
+	var show_style := gs != null and str(gs.get("run_mode")) == "style_trial"
+	if show_style:
+		_draw_style(vp)
+	_draw_refuel_prompt(vp)
+
+func _draw_style(vp: Vector2) -> void:
 	# Style rank: top-right; pops + flashes on rank up, shrinks on drop, CRESCENT shimmers
 	var key: String = RANK_KEYS.get(_rank_shown, "rank_c")
 	var s := 1.0 + 0.45 * ease(_rank_pop, 2.0) - 0.15 * _rank_drop
@@ -330,6 +338,8 @@ func _draw_status(vp: Vector2) -> void:
 	var mx := vp.x - 20.0 - w
 	draw_rect(Rect2(Vector2(mx + 12, 116), Vector2(w - 24, 4)), Color(0.05, 0.1, 0.2, 0.8))
 	draw_rect(Rect2(Vector2(mx + 12, 116), Vector2((w - 24) * frac, 4)), CYAN if _rank_shown != "CRESCENT" else Color(1.0, 0.82, 0.3))
+
+func _draw_refuel_prompt(vp: Vector2) -> void:
 	# Refuel prompt: LOW ENERGY, then PARRY TO REFUEL, above the play lane
 	if _prompt_t > 0.0:
 		var a := clampf(_prompt_t * 3.0, 0.0, 1.0) * clampf((2.0 - _prompt_t) * 6.0, 0.0, 1.0)

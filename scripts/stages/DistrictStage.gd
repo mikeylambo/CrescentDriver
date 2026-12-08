@@ -3,6 +3,7 @@ extends Node3D
 ## Generic 4-sector District controller for Districts 2–4 (Pendulum Works, Canopy Terraces, Keystone Heights).
 
 const ChaserScript = preload("res://scripts/enemies/EnemyChaser.gd")
+const HazardScript = preload("res://scripts/stages/Hazard.gd")
 const ShieldbearerScript = preload("res://scripts/enemies/EnemyShieldbearer.gd")
 const GliderScript = preload("res://scripts/enemies/EnemyGlider.gd")
 const LancerScript = preload("res://scripts/enemies/EnemyLancer.gd")
@@ -169,6 +170,7 @@ func load_sector(index: int) -> void:
 	_spawn_sector_content()
 
 func _spawn_sector_content() -> void:
+	_spawn_sector_hazards()
 	match current_sector:
 		0:
 			if district_id == "pendulum":
@@ -225,6 +227,32 @@ func _spawn_sector_content() -> void:
 				_dialogue.show_beat(intro_id, 4.0)
 			if hud != null:
 				hud.show_boss(title, boss.max_hp, boss.max_hp)
+
+## One district-themed hazard per approach sector, between the spawn and the first enemies.
+## Pendulum Works: swinging rams · Canopy Terraces: thorn spikes · Keystone Heights: electric
+## floor, then a cycling energy grid. Sector 2 (open pit) and the boss arena stay clear.
+func _spawn_sector_hazards() -> void:
+	if current_sector > 1:
+		return
+	match district_id:
+		"pendulum":
+			_spawn_hazard("pendulum", Vector3(0.5, 4.6, 0.0), {"arm_length": 3.6, "swing_degrees": 24.0, "swing_period": 2.2 if current_sector == 0 else 1.8, "damage": 18})
+		"canopy":
+			_spawn_hazard("spikes", Vector3(-1.6 if current_sector == 0 else -0.9, 0.0, 0.0), {"width": 1.0 if current_sector == 0 else 1.4, "damage": 15})
+		"keystone":
+			if current_sector == 0:
+				_spawn_hazard("electric", Vector3(-1.4, 0.0, 0.0), {"width": 1.8, "damage": 12})
+			else:
+				_spawn_hazard("grid", Vector3(-1.2, 0.0, 0.0), {"width": 0.9, "damage": 10})
+
+func _spawn_hazard(kind: String, pos: Vector3, props: Dictionary = {}) -> Node3D:
+	var h: Node3D = HazardScript.new()
+	h.kind = kind
+	for k in props:
+		h.set(k, props[k])
+	_active_entities.add_child(h)
+	h.position = pos
+	return h
 
 func _spawn_enemy(script_res: Script, pos: Vector3) -> Node:
 	var e: Node3D = script_res.new()
