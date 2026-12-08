@@ -6,6 +6,7 @@ const ChaserScript = preload("res://scripts/enemies/EnemyChaser.gd")
 const ShieldbearerScript = preload("res://scripts/enemies/EnemyShieldbearer.gd")
 const GliderScript = preload("res://scripts/enemies/EnemyGlider.gd")
 const LancerScript = preload("res://scripts/enemies/EnemyLancer.gd")
+const BossStagingScript = preload("res://scripts/stages/BossStaging.gd")
 const KanonScene = preload("res://scenes/boss/KanonBoss.tscn")
 const ParallaxScript = preload("res://scripts/visual/ParallaxBackdrop.gd")
 const DialogueScript = preload("res://scripts/ui/DialogueBanner.gd")
@@ -18,6 +19,8 @@ var pit_y: float = -3.5
 var _active_entities: Node3D = null
 var _backdrop: Node3D = null
 var _dialogue: CanvasLayer = null
+var _staging: Node = null
+var _boss_node: Node3D = null
 var _pause_menu: CanvasLayer = null
 var _run_metrics = RunMetricsScript.new()
 var _last_hp: int = 100
@@ -35,6 +38,9 @@ func _ready() -> void:
 	_backdrop.name = "SunlineBackdrop"
 	add_child(_backdrop)
 	_backdrop.apply_preset("sunline")
+	_staging = BossStagingScript.new()
+	_staging.name = "BossStaging"
+	add_child(_staging)
 	_dialogue = DialogueScript.new()
 	_dialogue.name = "DialogueBanner"
 	add_child(_dialogue)
@@ -140,9 +146,12 @@ func load_sector(index: int) -> void:
 			if kanon.has_signal("boss_defeated"):
 				kanon.boss_defeated.connect(_on_kanon_defeated)
 			if _dialogue != null and _dialogue.has_method("show_beat"):
-				_dialogue.show_beat("kanon_intro", 4.0)
+				pass  # intro line is staged after the name card (BossStaging)
 			if hud != null:
 				hud.show_boss("KANON — SUNLINE SKYWAY", kanon.max_hp, kanon.max_hp)
+			_boss_node = kanon
+			if _staging != null:
+				_staging.intro(kanon, "Kanon", _dialogue, "kanon_intro")
 
 func _spawn_enemy(script_res: Script, pos: Vector3) -> Node:
 	var e: Node3D = script_res.new()
@@ -178,6 +187,7 @@ func _on_player_defeated() -> void:
 
 func _on_kanon_defeated() -> void:
 	sector_cleared = true
+	var fallen_pos := _boss_node.global_position if is_instance_valid(_boss_node) else Vector3(3.6, 1.8, 0)
 	_run_metrics.running = false
 	clear_transient_entities()
 	if _active_entities != null:
@@ -187,8 +197,6 @@ func _on_kanon_defeated() -> void:
 	var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 	if am != null and am.has_method("play_victory"):
 		am.play_victory(false)
-	if _dialogue != null and _dialogue.has_method("show_beat"):
-		_dialogue.show_beat("kanon_clear", 4.5)
 	var score: int = _run_metrics.compute_style_score()
 	var rank: String = _run_metrics.compute_rank()
 	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
@@ -209,6 +217,8 @@ func _on_kanon_defeated() -> void:
 		victory_overlay.visible = true
 		if victory_overlay.has_method("focus_default"):
 			victory_overlay.focus_default()
+	if _staging != null:
+		_staging.defeat_at(fallen_pos, "Kanon", self, _dialogue, "kanon_clear", victory_overlay)
 
 func _physics_process(delta: float) -> void:
 	_run_metrics.tick(delta)

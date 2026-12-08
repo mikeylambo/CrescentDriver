@@ -11,6 +11,7 @@ const SwarmletScript = preload("res://scripts/enemies/EnemySwarmlet.gd")
 const TetherScript = preload("res://scripts/enemies/EnemyTether.gd")
 const BumperScript = preload("res://scripts/enemies/EnemyBumper.gd")
 const DrafterScript = preload("res://scripts/enemies/EnemyDrafter.gd")
+const BossStagingScript = preload("res://scripts/stages/BossStaging.gd")
 const PatternTrackerScript = preload("res://scripts/boss/PatternTracker.gd")
 const ParallaxScript = preload("res://scripts/visual/ParallaxBackdrop.gd")
 const HeroRigScript = preload("res://scripts/visual/HeroRigSetup.gd")
@@ -26,6 +27,8 @@ const TyraScene = preload("res://scenes/boss/TyraBoss.tscn")
 
 var current_sector: int = 0
 var sector_cleared: bool = false
+var _staging: Node = null
+var _boss_node: Node3D = null
 var pit_y: float = -3.5
 var _active_entities: Node3D = null
 var _pattern_tracker = PatternTrackerScript.new()
@@ -49,6 +52,9 @@ func _ready() -> void:
 	_backdrop.name = "DistrictBackdrop"
 	add_child(_backdrop)
 	_backdrop.apply_preset(district_id if district_id in ["pendulum", "canopy"] else "keystone")
+	_staging = BossStagingScript.new()
+	_staging.name = "BossStaging"
+	add_child(_staging)
 	_dialogue = DialogueScript.new()
 	_dialogue.name = "DialogueBanner"
 	add_child(_dialogue)
@@ -219,9 +225,11 @@ func _spawn_sector_content() -> void:
 				boss.boss_defeated.connect(_on_boss_defeated)
 			if _dialogue != null and _dialogue.has_method("show_beat"):
 				var intro_id := "zippora_intro" if district_id == "pendulum" else ("hector_intro" if district_id == "canopy" else "tyra_intro")
-				_dialogue.show_beat(intro_id, 4.0)
+				if _staging != null:
+					_staging.intro(boss, _sibling_key(), _dialogue, intro_id)
 			if hud != null:
 				hud.show_boss(title, boss.max_hp, boss.max_hp)
+			_boss_node = boss
 
 ## One district-themed hazard per approach sector, between the spawn and the first enemies.
 ## Pendulum Works: swinging rams · Canopy Terraces: thorn spikes · Keystone Heights: electric
@@ -281,9 +289,13 @@ func _on_player_defeated() -> void:
 	else:
 		load_sector(current_sector)
 
+func _sibling_key() -> String:
+	return "Zippora" if district_id == "pendulum" else ("Hector" if district_id == "canopy" else "Tyra")
+
 func _on_boss_defeated() -> void:
 	sector_cleared = true
 	_run_metrics.running = false
+	var fallen_pos := _boss_node.global_position if is_instance_valid(_boss_node) else Vector3(3.6, 1.8, 0)
 	clear_transient_entities()
 	if _active_entities != null:
 		for c in _active_entities.get_children():
@@ -292,9 +304,6 @@ func _on_boss_defeated() -> void:
 	var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 	if am != null and am.has_method("play_victory"):
 		am.play_victory(false)
-	if _dialogue != null and _dialogue.has_method("show_beat"):
-		var clr_id := "zippora_clear" if district_id == "pendulum" else ("hector_clear" if district_id == "canopy" else "tyra_clear")
-		_dialogue.show_beat(clr_id, 4.5)
 	var score: int = _run_metrics.compute_style_score()
 	var rank: String = _run_metrics.compute_rank()
 	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
@@ -320,6 +329,9 @@ func _on_boss_defeated() -> void:
 		victory_overlay.visible = true
 		if victory_overlay.has_method("focus_default"):
 			victory_overlay.focus_default()
+	if _staging != null:
+		var clr_id := "zippora_clear" if district_id == "pendulum" else ("hector_clear" if district_id == "canopy" else "tyra_clear")
+		_staging.defeat_at(fallen_pos, _sibling_key(), self, _dialogue, clr_id, victory_overlay)
 
 func _physics_process(delta: float) -> void:
 	_run_metrics.tick(delta)
