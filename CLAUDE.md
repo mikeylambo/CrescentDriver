@@ -1,6 +1,6 @@
 # CLAUDE.md — Crescent Driver Builder Law
 
-Source of truth: `docs/GDD.md`. Read this every session.
+Source of truth: `docs/GDD.md`. Read this every session. (`AGENTS.md` / `GEMINI.md` point other coding agents here; keep them in sync if the gate commands change.)
 
 ## Pillars & Design Laws
 1. **Expression · Momentum · Geometry · Mastery.**
