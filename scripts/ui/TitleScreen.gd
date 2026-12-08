@@ -28,6 +28,10 @@ func _ready() -> void:
 			am.start_ambient_music()
 
 	$Center/VBox/PlayBtn.pressed.connect(func(): _go("res://scenes/ui/DistrictSelect.tscn"))
+	$Center/VBox/PracticeBtn.pressed.connect(func(): _go("res://scenes/stages/SunrailPractice.tscn"))
+	$Center/VBox/PendulumPracticeBtn.pressed.connect(func(): _go("res://scenes/stages/PendulumPractice.tscn"))
+	if OS.has_feature("web"):
+		$Center/VBox/QuitBtn.hide()
 	var modes_btn := get_node_or_null("Center/VBox/ModesBtn") as Button
 	if modes_btn != null:
 		modes_btn.pressed.connect(func(): _go("res://scenes/ui/ModesHub.tscn"))
@@ -88,7 +92,7 @@ func _refresh_slot_labels() -> void:
 	var active_s: int = int(gs.active_slot) if gs != null and "active_slot" in gs else 1
 	for i in range(_slot_buttons.size()):
 		var slot_idx := i + 1
-		var star := "★ " if slot_idx == active_s else ""
+		var star := "ACTIVE · " if slot_idx == active_s else ""
 		var summary := "EMPTY"
 		if sm != null and sm.has_method("get_slot_summary"):
 			var info: Dictionary = sm.get_slot_summary(slot_idx)

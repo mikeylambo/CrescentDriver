@@ -1,6 +1,8 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/PlayerController.gd" id="1_player"]
+
+[ext_resource type="Script" path="res://scripts/visual/HeroRigSetup.gd" id="2_rig"]
 
 [sub_resource type="BoxShape3D" id="Shape_hero"]
 size = Vector3(0.16, 0.92, 0.4)
@@ -29,6 +31,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.46, 0)
 shape = SubResource("Shape_hero")
 
 [node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="HeroRig" type="Node3D" parent="VisualRoot"]
+script = ExtResource("2_rig")
 
 [node name="DrawPreview" type="MeshInstance3D" parent="."]
 visible = false

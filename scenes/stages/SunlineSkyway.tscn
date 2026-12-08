@@ -1,17 +1,18 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/stages/SectorManager.gd" id="1_mgr"]
 [ext_resource type="PackedScene" path="res://scenes/player/CrescentPlayer.tscn" id="2_player"]
-[ext_resource type="Script" path="res://scripts/visual/HeroRigSetup.gd" id="3_rig"]
 [ext_resource type="PackedScene" path="res://scenes/ui/GameHUD.tscn" id="4_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/VictoryOverlay.tscn" id="5_victory"]
 [ext_resource type="Shader" path="res://scripts/visual/ToonShader.gdshader" id="6_toon"]
 
+[ext_resource type="Shader" path="res://scripts/visual/StageDeck.gdshader" id="7_deck"]
+
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat_sun"]
-sky_top_color = Color(0.05, 0.09, 0.17, 1)
-sky_horizon_color = Color(0.11, 0.19, 0.31, 1)
-ground_bottom_color = Color(0.04, 0.07, 0.12, 1)
-ground_horizon_color = Color(0.11, 0.19, 0.31, 1)
+sky_top_color = Color(0.16, 0.43, 0.71, 1)
+sky_horizon_color = Color(0.45, 0.65, 0.81, 1)
+ground_bottom_color = Color(0.17, 0.33, 0.51, 1)
+ground_horizon_color = Color(0.45, 0.65, 0.81, 1)
 
 [sub_resource type="Sky" id="Sky_sun"]
 sky_material = SubResource("SkyMat_sun")
@@ -25,9 +26,12 @@ glow_bloom = 0.15
 glow_hdr_threshold = 1.05
 
 [sub_resource type="ShaderMaterial" id="Mat_deck"]
-shader = ExtResource("6_toon")
-shader_parameter/albedo_color = Color(0.94, 0.96, 0.99, 1)
-shader_parameter/shadow_tint = Color(0.42, 0.56, 0.80, 1)
+shader = ExtResource("7_deck")
+shader_parameter/surface_color = Color(0.94, 0.96, 0.99, 1)
+shader_parameter/side_color = Color(0.28, 0.40, 0.61, 1)
+shader_parameter/accent_color = Color(0.20, 0.67, 0.97, 1)
+shader_parameter/panel_length = 1.18
+shader_parameter/detail_style = 0.0
 
 [sub_resource type="ShaderMaterial" id="Mat_reflector"]
 shader = ExtResource("6_toon")
@@ -58,6 +62,18 @@ size = Vector3(0.4, 5.5, 2.0)
 
 [sub_resource type="BoxMesh" id="BoxMesh_wall"]
 size = Vector3(0.4, 5.5, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="Mat_safety"]
+shading_mode = 0
+albedo_color = Color(1, 0.61, 0.10, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_safety"]
+material = SubResource("Mat_safety")
+size = Vector3(3.16, 0.05, 0.08)
+
+[sub_resource type="TorusMesh" id="Mesh_exit"]
+inner_radius = 0.25
+outer_radius = 0.31
 
 [node name="SunlineSkyway" type="Node3D"]
 script = ExtResource("1_mgr")
@@ -141,11 +157,38 @@ shape = SubResource("BoxShape_plat")
 mesh = SubResource("BoxMesh_plat")
 surface_material_override/0 = SubResource("Mat_deck")
 
+[node name="UpperPlatCenter" type="StaticBody3D" parent="."]
+visible = false
+position = Vector3(0, 1.60, 0)
+collision_layer = 2
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="UpperPlatCenter"]
+shape = SubResource("BoxShape_plat")
+disabled = true
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="UpperPlatCenter"]
+mesh = SubResource("BoxMesh_plat")
+surface_material_override/0 = SubResource("Mat_deck")
+
+[node name="SafetyEdge" type="MeshInstance3D" parent="UpperPlatCenter"]
+position = Vector3(0, 0.08, 0.60)
+mesh = SubResource("Mesh_safety")
+
+[node name="SafetyEdge" type="MeshInstance3D" parent="UpperPlatLeft"]
+position = Vector3(0, 0.08, 0.60)
+mesh = SubResource("Mesh_safety")
+
+[node name="SafetyEdge" type="MeshInstance3D" parent="UpperPlatRight"]
+position = Vector3(0, 0.08, 0.60)
+mesh = SubResource("Mesh_safety")
+
+[node name="ExitBeacon" type="MeshInstance3D" parent="."]
+position = Vector3(6.8, 0.60, -0.35)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Mesh_exit")
+
 [node name="CrescentPlayer" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0.25, 0)
-
-[node name="HeroRig" type="Node3D" parent="CrescentPlayer/VisualRoot"]
-script = ExtResource("3_rig")
 
 [node name="GameHUD" parent="." instance=ExtResource("4_hud")]
 

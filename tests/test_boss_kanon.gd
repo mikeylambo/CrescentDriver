@@ -27,5 +27,11 @@ func run(t) -> void:
 	t.assert_eq(killed, true, "Lethal hit defeats Kanon")
 	t.assert_eq(gs.ricochet_unlocked, true, "Defeating Kanon unlocks Ricochet")
 
+	k.reset_encounter()
+	gs.ricochet_unlocked = false
+	k.award_ricochet = false
+	k.take_hit(9999, Vector2.ZERO, 0.0, true)
+	t.assert_eq(gs.ricochet_unlocked, false, "Practice Kanon clears without unlocking Ricochet")
+
 	k.free()
 	gs.free()

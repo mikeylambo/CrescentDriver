@@ -57,8 +57,16 @@ func _apply_texture_and_tint() -> void:
 				var img := Image.load_from_file(abs_path)
 				if img != null and not img.is_empty():
 					loaded_tex = ImageTexture.create_from_image(img)
-		if loaded_tex != null:
+		if loaded_tex is AtlasTexture and loaded_tex.atlas != null:
+			var atlas: AtlasTexture = loaded_tex
+			var size: Vector2 = atlas.atlas.get_size()
+			_mat.albedo_texture = atlas.atlas
+			_mat.uv1_scale = Vector3(atlas.region.size.x / size.x, atlas.region.size.y / size.y, 1)
+			_mat.uv1_offset = Vector3(atlas.region.position.x / size.x, atlas.region.position.y / size.y, 0)
+		elif loaded_tex != null:
 			_mat.albedo_texture = loaded_tex
+			_mat.uv1_scale = Vector3.ONE
+			_mat.uv1_offset = Vector3.ZERO
 	if _quad != null:
 		_quad.position.z = parallax_depth
 

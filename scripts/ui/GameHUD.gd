@@ -4,6 +4,8 @@ extends CanvasLayer
 ## Features: styled Integrity/Energy bars, Air Boost thruster pips, color-coded Sibling Rule badge,
 ## lagging Boss HP chip-drain bar, live DMC-style Combat Rank badge, and auto-switching Controller/KB glyphs.
 
+const CrescentStatusHUD = preload("res://scripts/ui/CrescentStatusHUD.gd")
+
 const KineticThemeScript = preload("res://scripts/ui/KineticTheme.gd")
 
 @onready var hp_bar: ProgressBar = $Root/TopLeft/IntegrityBar
@@ -20,6 +22,8 @@ var _run_label: Label = null
 var _glyph_label: Label = null
 var _style_badge: Label = null
 var _boss_lag_bar: ProgressBar = null
+var _status_hud: Control
+var _rule_badge: Label
 
 var style_points: float = 0.0
 var style_rank: String = "C"
@@ -44,6 +48,7 @@ func _ready() -> void:
 		st.input_device_changed.connect(_on_device_changed)
 
 	_ensure_extra_hud()
+	_build_gameplay_hud()
 	_refresh_status_label()
 
 func _ensure_extra_hud() -> void:
@@ -152,9 +157,10 @@ func set_run_readout(text: String) -> void:
 
 func _refresh_status_label() -> void:
 	if mode_label:
-		var badge := KineticThemeScript.get_rule_shape_badge(_current_rule)
-		mode_label.text = "[%s RULE: %s] · %s" % [badge, _current_rule.to_upper(), _last_status]
-		mode_label.modulate = KineticThemeScript.get_rule_color(_current_rule).lightened(0.35)
+		mode_label.text = _last_status
+	if _rule_badge:
+		_rule_badge.text = _current_rule.to_upper()
+		_rule_badge.modulate = KineticThemeScript.get_rule_color(_current_rule).lightened(0.38)
 
 func bind_player(player: Node) -> void:
 	if player == null:
@@ -192,17 +198,49 @@ func hide_boss() -> void:
 	if boss_box != null:
 		boss_box.visible = false
 
-func _on_hp(v: int) -> void:
+func _on_hp(value: int) -> void:
 	if hp_bar:
-		hp_bar.value = v
+		hp_bar.value = value
+	if _status_hud:
+		_status_hud.integrity_ratio = clampf(float(value) / maxf(hp_bar.max_value, 1), 0, 1)
+		_status_hud.queue_redraw()
 
-func _on_energy(v: float) -> void:
+func _on_energy(value: float) -> void:
 	if energy_bar:
-		energy_bar.value = v
+		energy_bar.value = value
+	if _status_hud:
+		_status_hud.energy_ratio = clampf(value / maxf(energy_bar.max_value, 1), 0, 1)
+		_status_hud.queue_redraw()
 
 func _on_boosts(count: int) -> void:
-	if boost_label:
-		boost_label.text = "THRUSTERS: " + ("◆ ".repeat(maxi(0, count)) + "◇ ".repeat(maxi(0, 2 - count))).strip_edges()
+	if _status_hud:
+		_status_hud.air_charges = clampi(count, 0, 2)
+		_status_hud.queue_redraw()
+
+func _build_gameplay_hud() -> void:
+	$Root/TopLeft.hide()
+	_status_hud = CrescentStatusHUD.new()
+	_status_hud.position = Vector2(12, 8)
+	$Root.add_child(_status_hud)
+
+	var rule_panel := PanelContainer.new()
+	rule_panel.anchor_left = 1.0
+	rule_panel.anchor_right = 1.0
+	rule_panel.offset_left = -158
+	rule_panel.offset_right = -18
+	rule_panel.offset_top = 12
+	rule_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule_panel.add_theme_stylebox_override("panel", KineticThemeScript.make_box(
+		Color("#0b1932"), Color("#4681ad"), 1, 5, 10, 4))
+	_rule_badge = Label.new()
+	_rule_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rule_badge.add_theme_font_size_override("font_size", 14)
+	rule_panel.add_child(_rule_badge)
+	$Root.add_child(rule_panel)
+	_run_label.offset_top = 44
+	_run_label.offset_bottom = 66
+	_style_badge.offset_top = 68
+	_style_badge.offset_bottom = 90
 
 func _on_mode_changed(new_mode: String) -> void:
 	_last_status = "%s MODE · Ready" % new_mode.to_upper()

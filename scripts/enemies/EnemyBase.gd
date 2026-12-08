@@ -62,10 +62,10 @@ func _find_player() -> Node3D:
 	var players := get_tree().get_nodes_in_group("player")
 	return players[0] if players.size() > 0 else null
 
-func _fire_projectile(dir: Vector2, speed: float = 2.4, dmg: int = 12, color: Color = Color(1.0, 0.56, 0.50)) -> void:
+func _fire_projectile(dir: Vector2, speed: float = 2.4, dmg: int = 12, color: Color = Color(1.0, 0.56, 0.50), origin: Vector3 = Vector3.INF) -> void:
 	if not is_inside_tree() or get_parent() == null:
 		return
 	var proj := EnemyProjectileScript.new()
 	proj.setup(dir, speed, dmg, color)
 	get_parent().add_child(proj)
-	proj.global_position = global_position
+	proj.global_position = global_position if origin == Vector3.INF else origin

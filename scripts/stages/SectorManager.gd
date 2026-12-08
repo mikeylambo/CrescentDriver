@@ -12,6 +12,11 @@ const DialogueScript = preload("res://scripts/ui/DialogueBanner.gd")
 const PauseMenuScript = preload("res://scripts/ui/PauseMenu.gd")
 const RunMetricsScript = preload("res://scripts/combat/RunMetrics.gd")
 
+const SUNLINE_SCENE := "res://scenes/stages/SunlineSkyway.tscn"
+
+@export_range(0, 3) var start_sector: int = 0
+@export var practice_run := false
+
 var current_sector: int = 0
 var sector_cleared: bool = false
 var pit_y: float = -3.5
@@ -21,6 +26,12 @@ var _dialogue: CanvasLayer = null
 var _pause_menu: CanvasLayer = null
 var _run_metrics = RunMetricsScript.new()
 var _last_hp: int = 100
+
+const EXIT_X := 6.8
+const EXIT_LOCKED := Color(0.85, 0.37, 0.10)
+const EXIT_OPEN := Color(0.25, 0.95, 0.82)
+
+var _exit_material: StandardMaterial3D
 
 @onready var player: Node3D = $CrescentPlayer
 @onready var hud: CanvasLayer = $GameHUD
@@ -33,17 +44,19 @@ func _ready() -> void:
 	add_child(_active_entities)
 	_backdrop = ParallaxScript.new()
 	_backdrop.name = "SunlineBackdrop"
+	_backdrop.quad_size = Vector2(100.0, 14.0)
+	_backdrop.configure("res://assets/textures/parallax/sunline-city-band.tres", Color(0.65, 0.75, 0.88, 1.0), -13.0)
 	add_child(_backdrop)
-	_backdrop.configure("res://assets/textures/parallax/sunline_backdrop.png", Color(0.28, 0.36, 0.56, 1.0), -13.0)
 	_dialogue = DialogueScript.new()
 	_dialogue.name = "DialogueBanner"
 	add_child(_dialogue)
 	_pause_menu = PauseMenuScript.new()
 	_pause_menu.name = "PauseMenu"
-	_pause_menu.restart_scene_path = "res://scenes/stages/SunlineSkyway.tscn"
+	_pause_menu.restart_scene_path = _stage_scene_path()
 	add_child(_pause_menu)
 	var gs := get_node_or_null("/root/GameState")
-	_run_metrics.reset("sunline", str(gs.run_mode) if gs != null and "run_mode" in gs else "story")
+	var mode := str(gs.run_mode) if gs != null and "run_mode" in gs else "story"
+	_run_metrics.reset("sunline", "practice" if practice_run else mode)
 	if hud != null and player != null:
 		hud.bind_player(player)
 	if player != null:
@@ -61,7 +74,15 @@ func _ready() -> void:
 			)
 	if victory_overlay != null:
 		victory_overlay.visible = false
-	load_sector(0)
+	var beacon := get_node_or_null("ExitBeacon") as MeshInstance3D
+	if beacon != null:
+		_exit_material = StandardMaterial3D.new()
+		_exit_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		beacon.material_override = _exit_material
+	load_sector(start_sector)
+
+func _stage_scene_path() -> String:
+	return scene_file_path if not scene_file_path.is_empty() else SUNLINE_SCENE
 
 func clear_transient_entities() -> void:
 	if is_inside_tree():
@@ -90,14 +111,8 @@ func load_sector(index: int) -> void:
 	if player == null:
 		player = get_node_or_null("CrescentPlayer")
 
-	# Sector 3 (Sunrail Ascent) opens the main floor into a real pit-gap vertical ascent
-	var main_deck := get_node_or_null("MainDeck") as StaticBody3D
-	if main_deck != null:
-		var open_pit := (current_sector == 2)
-		main_deck.visible = not open_pit
-		var col := main_deck.get_node_or_null("CollisionShape3D") as CollisionShape3D
-		if col != null:
-			col.disabled = open_pit
+	_configure_route()
+	_update_exit_beacon()
 
 	if victory_overlay != null:
 		victory_overlay.visible = false
@@ -119,13 +134,16 @@ func load_sector(index: int) -> void:
 			_spawn_enemy(ShieldbearerScript, Vector3(4.2, 0.45, 0.0))
 			_spawn_enemy(GliderScript, Vector3(2.0, 2.7, 0.0))
 			_spawn_enemy(LancerScript, Vector3(3.6, 2.84, 0.0))
-		2: # Sunrail Ascent — Pit-gap vertical platforming + high Gliders
-			_spawn_enemy(GliderScript, Vector3(0.0, 2.6, 0.0))
-			_spawn_enemy(GliderScript, Vector3(3.6, 3.6, 0.0))
+		2: # Sunrail Ascent — rising transfer decks under a Lancer firing lane.
+			_spawn_enemy(GliderScript, Vector3(0.4, 2.45, 0.0))
+			_spawn_enemy(LancerScript, Vector3(3.8, 2.84, 0.0))
+			if _dialogue != null and _dialogue.has_method("show_custom"):
+				_dialogue.show_custom("SUNRAIL ASCENT", "Follow the amber decks. Parry the Lancer's shot back across the gap.", 3.5)
 		3: # Kanon's Deck — 2-phase boss duel
 			var kanon: Node3D = KanonScene.instantiate()
-			_active_entities.add_child(kanon)
 			kanon.position = Vector3(3.6, 1.8, 0.0)
+			kanon.award_ricochet = not practice_run
+			_active_entities.add_child(kanon)
 			if kanon.has_signal("hp_changed") and hud != null:
 				kanon.hp_changed.connect(func(hp: int, mhp: int): hud.show_boss("KANON — SUNLINE SKYWAY", hp, mhp))
 			if kanon.has_signal("phase_changed"):
@@ -144,10 +162,31 @@ func load_sector(index: int) -> void:
 			if hud != null:
 				hud.show_boss("KANON — SUNLINE SKYWAY", kanon.max_hp, kanon.max_hp)
 
+func _configure_route() -> void:
+	var ascent := current_sector == 2
+	for deck_name in ["MainDeck", "UpperPlatCenter"]:
+		var deck := get_node_or_null(deck_name) as StaticBody3D
+		if deck == null:
+			continue
+		deck.visible = ascent if deck_name == "UpperPlatCenter" else not ascent
+		var shape := deck.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if shape != null:
+			shape.disabled = not deck.visible
+	var left_deck := get_node_or_null("UpperPlatLeft") as StaticBody3D
+	if left_deck != null:
+		left_deck.position = Vector3(-3.1, 0.76, 0.0) if ascent else Vector3(-2.4, 1.65, 0.0)
+
+func _update_exit_beacon() -> void:
+	var beacon := get_node_or_null("ExitBeacon") as MeshInstance3D
+	if beacon != null and _exit_material != null:
+		beacon.visible = current_sector < 3
+		_exit_material.albedo_color = EXIT_OPEN if sector_cleared else EXIT_LOCKED
+		beacon.scale = Vector3.ONE if sector_cleared else Vector3.ONE * 0.65
+
 func _spawn_enemy(script_res: Script, pos: Vector3) -> Node:
 	var e: Node3D = script_res.new()
-	_active_entities.add_child(e)
 	e.position = pos
+	_active_entities.add_child(e)
 	if e.has_signal("defeated"):
 		e.defeated.connect(_on_enemy_defeated)
 	return e
@@ -166,11 +205,12 @@ func _check_sector_clear() -> void:
 			remaining += 1
 	if remaining == 0:
 		sector_cleared = true
+		_update_exit_beacon()
 
 func _on_player_defeated() -> void:
 	if sector_cleared and current_sector == 3:
 		return
-	if _run_metrics.mode != "story":
+	if _run_metrics.mode != "story" and not practice_run:
 		_run_metrics.reset("sunline", _run_metrics.mode)
 		load_sector(0)
 	else:
@@ -192,7 +232,7 @@ func _on_kanon_defeated() -> void:
 	var score: int = _run_metrics.compute_style_score()
 	var rank: String = _run_metrics.compute_rank()
 	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
-	if gs != null and gs.has_method("record_run_result"):
+	if not practice_run and gs != null and gs.has_method("record_run_result"):
 		gs.record_run_result("sunline", _run_metrics.elapsed, score, rank, _run_metrics.mode)
 		var sm := get_node_or_null("/root/SaveManager")
 		if sm != null:
@@ -204,8 +244,9 @@ func _on_kanon_defeated() -> void:
 		hud.hide_boss()
 	if victory_overlay != null:
 		if victory_overlay.has_method("configure"):
-			var note := "KANON RECONCILED · RICOCHET UNLOCKED · %s · %d PTS · RANK %s" % [RunMetricsScript.format_time(_run_metrics.elapsed), score, rank]
-			victory_overlay.configure("SUNLINE SKYWAY CLEAR", note, "res://scenes/stages/SunlineSkyway.tscn")
+			var result := "%s · %d PTS · RANK %s" % [RunMetricsScript.format_time(_run_metrics.elapsed), score, rank]
+			var note := "PRACTICE RUN · " + result if practice_run else "KANON RECONCILED · RICOCHET UNLOCKED · " + result
+			victory_overlay.configure("SUNLINE SKYWAY CLEAR", note, _stage_scene_path())
 		victory_overlay.visible = true
 		if victory_overlay.has_method("focus_default"):
 			victory_overlay.focus_default()
@@ -218,9 +259,14 @@ func _physics_process(delta: float) -> void:
 		return
 	if player.global_position.y < pit_y:
 		player.apply_pit_fall()
-	if sector_cleared and current_sector < 3 and player.global_position.x > 6.8:
+	if sector_cleared and current_sector < 3 and player.global_position.x > EXIT_X:
 		load_sector(current_sector + 1)
 	if camera != null:
-		camera.global_position.x = lerpf(camera.global_position.x, clampf(player.global_position.x, -2.5, 2.5), 0.12)
+		var left_limit := -1.5 if current_sector == 2 else -2.5
+		camera.global_position.x = lerpf(camera.global_position.x, clampf(player.global_position.x, left_limit, 2.5), 0.12)
+		var target_y := 2.2
+		if current_sector == 2:
+			target_y += clampf(player.global_position.y * 0.30, 0.0, 0.85)
+		camera.global_position.y = lerpf(camera.global_position.y, target_y, 0.08)
 		if _backdrop != null and _backdrop.has_method("update_parallax"):
 			_backdrop.update_parallax(camera.global_position.x)

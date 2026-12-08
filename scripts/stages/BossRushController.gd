@@ -113,8 +113,8 @@ func start_round(idx: int) -> void:
 	var boss_scene: PackedScene = entry["scene"]
 	var title: String = str(entry["title"])
 	var boss: Node3D = boss_scene.instantiate()
-	_active_entities.add_child(boss)
 	boss.position = Vector3(3.6, 1.8, 0.0)
+	_active_entities.add_child(boss)
 	if boss.has_signal("phase_changed"):
 		boss.phase_changed.connect(func(_ph: int):
 			if "adaptation" in boss:

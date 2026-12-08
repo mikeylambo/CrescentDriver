@@ -14,6 +14,8 @@ const PatternTrackerScript = preload("res://scripts/boss/PatternTracker.gd")
 const ParallaxScript = preload("res://scripts/visual/ParallaxBackdrop.gd")
 const DialogueScript = preload("res://scripts/ui/DialogueBanner.gd")
 const PauseMenuScript = preload("res://scripts/ui/PauseMenu.gd")
+const PendulumDeckArt = preload("res://scripts/visual/PendulumDeckArt.gd")
+const DistrictTransferDeck = preload("res://scripts/stages/DistrictTransferDeck.gd")
 const RunMetricsScript = preload("res://scripts/combat/RunMetrics.gd")
 
 const ZipporaScene = preload("res://scenes/boss/ZipporaBoss.tscn")
@@ -21,6 +23,8 @@ const HectorScene = preload("res://scenes/boss/HectorBoss.tscn")
 const TyraScene = preload("res://scenes/boss/TyraBoss.tscn")
 
 @export var district_id: String = "pendulum" # "pendulum" | "canopy" | "keystone"
+
+@export var practice_run := false
 
 var current_sector: int = 0
 var sector_cleared: bool = false
@@ -32,6 +36,7 @@ var _dialogue: CanvasLayer = null
 var _pause_menu: CanvasLayer = null
 var _run_metrics = RunMetricsScript.new()
 var _last_hp: int = 100
+var _arena_turbine: Node3D
 
 @onready var player: Node3D = $CrescentPlayer
 @onready var hud: CanvasLayer = $GameHUD
@@ -45,9 +50,12 @@ func _ready() -> void:
 	_ensure_reflector_walls()
 	_backdrop = ParallaxScript.new()
 	_backdrop.name = "DistrictBackdrop"
+	if district_id == "pendulum":
+		_backdrop.quad_size = Vector2(85, 15.6)
 	add_child(_backdrop)
 	if district_id == "pendulum":
-		_backdrop.configure("res://assets/textures/parallax/pendulum_backdrop.jpg", Color(0.36, 0.30, 0.22, 1.0), -13.0)
+		_backdrop.configure("res://assets/textures/parallax/pendulum_backdrop.jpg", Color(0.92, 0.97, 1.0, 0.58), -13.0)
+		_finish_pendulum_decks()
 	elif district_id == "canopy":
 		_backdrop.configure("res://assets/textures/parallax/canopy_backdrop.jpg", Color(0.22, 0.38, 0.34, 1.0), -13.0)
 	else:
@@ -57,7 +65,7 @@ func _ready() -> void:
 	add_child(_dialogue)
 	_pause_menu = PauseMenuScript.new()
 	_pause_menu.name = "PauseMenu"
-	_pause_menu.restart_scene_path = "res://scenes/stages/PendulumWorks.tscn" if district_id == "pendulum" else ("res://scenes/stages/CanopyTerraces.tscn" if district_id == "canopy" else "res://scenes/stages/KeystoneHeights.tscn")
+	_pause_menu.restart_scene_path = scene_file_path
 	add_child(_pause_menu)
 	var gs := get_node_or_null("/root/GameState")
 	_run_metrics.reset(district_id, str(gs.run_mode) if gs != null and "run_mode" in gs else "story")
@@ -88,7 +96,33 @@ func _ready() -> void:
 			player.guard_blocked.connect(func(): _pattern_tracker.record_guard_block())
 	if victory_overlay != null:
 		victory_overlay.visible = false
-	load_sector(0)
+	load_sector(2 if practice_run else 0)
+
+func _finish_pendulum_decks() -> void:
+	for deck_name in ["MainDeck", "StartLedge", "ExitLedge", "UpperPlatLeft", "UpperPlatRight"]:
+		var deck := get_node(NodePath(deck_name)) as StaticBody3D
+		var surface := deck.get_node("MeshInstance3D") as MeshInstance3D
+		var box := surface.mesh as BoxMesh
+		surface.hide()
+		PendulumDeckArt.finish_deck(deck, box.size)
+
+	_arena_turbine = Node3D.new()
+	_arena_turbine.position = Vector3(0, 3.5, -5.5)
+	add_child(_arena_turbine)
+	var outer := TorusMesh.new()
+	outer.inner_radius = 2.75
+	outer.outer_radius = 3.08
+	PendulumDeckArt.part(_arena_turbine, outer, Vector3.ZERO, Color("#c0ad92")).rotation_degrees.x = 90.0
+	var hub := CylinderMesh.new()
+	hub.top_radius = 0.48
+	hub.bottom_radius = 0.48
+	hub.height = 0.18
+	PendulumDeckArt.part(_arena_turbine, hub, Vector3.ZERO, Color("#d1b17b")).rotation_degrees.x = 90.0
+	for blade in range(5):
+		var angle := TAU * float(blade) / 5.0
+		var radial := Vector3(cos(angle), sin(angle), 0)
+		PendulumDeckArt.box(_arena_turbine, Vector3(2.2, 0.28, 0.12), radial * 1.45, Color("#cad5df")).rotation.z = angle
+	_arena_turbine.hide()
 
 func _ensure_reflector_walls() -> void:
 	if get_node_or_null("ReflectorLeft") != null:
@@ -114,6 +148,9 @@ func _ensure_reflector_walls() -> void:
 		mat.emission_enabled = true
 		mat.emission = accent
 		mat.emission_energy_multiplier = 0.85
+		if district_id == "pendulum":
+			mat.albedo_color = Color("#7286a5")
+			mat.emission_energy_multiplier = 0.10
 		mi.material_override = mat
 		wall.add_child(mi)
 		add_child(wall)
@@ -144,6 +181,9 @@ func load_sector(index: int) -> void:
 	if player == null:
 		player = get_node_or_null("CrescentPlayer")
 
+	if _arena_turbine != null:
+		_arena_turbine.visible = current_sector == 3
+
 	var main_deck := get_node_or_null("MainDeck") as StaticBody3D
 	if main_deck != null:
 		var open_pit := (current_sector == 2)
@@ -170,7 +210,8 @@ func _spawn_sector_content() -> void:
 			if district_id == "pendulum":
 				_spawn_enemy(SwarmletScript, Vector3(0.5, 2.2, 0.0))
 				_spawn_enemy(SwarmletScript, Vector3(1.5, 2.6, 0.0))
-				_spawn_enemy(BumperScript, Vector3(3.4, 0.4, 0.0))
+				if _dialogue != null:
+					_dialogue.show_custom("PENDULUM WORKS", "Draw a wide sweep as the Swarmlets close in.", 3.2)
 			elif district_id == "canopy":
 				_spawn_enemy(TetherScript, Vector3(1.2, 1.4, 0.0))
 				_spawn_enemy(ChaserScript, Vector3(3.8, 0.4, 0.0))
@@ -181,7 +222,8 @@ func _spawn_sector_content() -> void:
 			if district_id == "pendulum":
 				_spawn_enemy(BumperScript, Vector3(1.0, 0.4, 0.0))
 				_spawn_enemy(LancerScript, Vector3(3.6, 2.84, 0.0))
-				_spawn_enemy(SwarmletScript, Vector3(4.2, 3.2, 0.0))
+				if _dialogue != null:
+					_dialogue.show_custom("TURBINE HALL", "Watch the gold sightline. Move clear or parry the shot.", 3.2)
 			elif district_id == "canopy":
 				_spawn_enemy(TetherScript, Vector3(0.8, 1.8, 0.0))
 				_spawn_enemy(ShieldbearerScript, Vector3(3.4, 0.45, 0.0))
@@ -191,15 +233,33 @@ func _spawn_sector_content() -> void:
 				_spawn_enemy(BumperScript, Vector3(3.8, 0.4, 0.0))
 				_spawn_enemy(LancerScript, Vector3(3.6, 2.84, 0.0))
 		2:
-			_spawn_enemy(GliderScript, Vector3(0.0, 2.6, 0.0))
-			_spawn_enemy(SwarmletScript if district_id == "pendulum" else (TetherScript if district_id == "canopy" else DrafterScript), Vector3(3.2, 2.8, 0.0))
+			var transfer := DistrictTransferDeck.new()
+			transfer.district_id = district_id
+			_active_entities.add_child(transfer)
+			if _dialogue != null:
+				match district_id:
+					"pendulum":
+						_dialogue.show_custom("PENDULUM WORKS", "Board the swing at its low point; jump on the rise.", 3.2)
+					"canopy":
+						_dialogue.show_custom("CANOPY TERRACES", "Catch the prism lift as it rises toward the upper deck.", 3.2)
+					"keystone":
+						_dialogue.show_custom("KEYSTONE HEIGHTS", "The hardlight deck pauses at each dock. Use the wait to line up your next boost.", 3.2)
+			if district_id == "pendulum":
+				for offset in [Vector2(-0.38, 0.0), Vector2.ZERO, Vector2(0.38, 0.0)]:
+					_spawn_enemy(SwarmletScript, Vector3(4.0 + offset.x, 3.12 + absf(offset.x), 0.0))
+				_spawn_enemy(BumperScript, Vector3(6.5, 0.42, 0.0))
+			else:
+				_spawn_enemy(GliderScript, Vector3(0.0, 2.6, 0.0))
+				_spawn_enemy(TetherScript if district_id == "canopy" else DrafterScript, Vector3(3.2, 2.8, 0.0))
 		3:
 			_pattern_tracker.reset()
 			var boss_scene: PackedScene = ZipporaScene if district_id == "pendulum" else (HectorScene if district_id == "canopy" else TyraScene)
 			var title := "ZIPPORA — PENDULUM WORKS" if district_id == "pendulum" else ("HECTOR — CANOPY TERRACES" if district_id == "canopy" else "TYRA — KEYSTONE HEIGHTS")
 			var boss: Node3D = boss_scene.instantiate()
-			_active_entities.add_child(boss)
 			boss.position = Vector3(3.6, 1.8, 0.0)
+			if district_id == "pendulum":
+				boss.award_afterimage = not practice_run
+			_active_entities.add_child(boss)
 			if boss.has_signal("phase_changed"):
 				boss.phase_changed.connect(func(_ph: int):
 					if "adaptation" in boss:
@@ -224,8 +284,8 @@ func _spawn_sector_content() -> void:
 
 func _spawn_enemy(script_res: Script, pos: Vector3) -> Node:
 	var e: Node3D = script_res.new()
-	_active_entities.add_child(e)
 	e.position = pos
+	_active_entities.add_child(e)
 	if e.has_signal("defeated"):
 		e.defeated.connect(_on_enemy_defeated)
 	return e
@@ -248,7 +308,7 @@ func _check_sector_clear() -> void:
 func _on_player_defeated() -> void:
 	if sector_cleared and current_sector == 3:
 		return
-	if _run_metrics.mode != "story":
+	if not practice_run and _run_metrics.mode != "story":
 		_run_metrics.reset(district_id, _run_metrics.mode)
 		load_sector(0)
 	else:
@@ -271,7 +331,7 @@ func _on_boss_defeated() -> void:
 	var score: int = _run_metrics.compute_style_score()
 	var rank: String = _run_metrics.compute_rank()
 	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
-	if gs != null and gs.has_method("record_run_result"):
+	if not practice_run and gs != null and gs.has_method("record_run_result"):
 		gs.record_run_result(district_id, _run_metrics.elapsed, score, rank, _run_metrics.mode)
 		var sm := get_node_or_null("/root/SaveManager")
 		if sm != null:
@@ -284,7 +344,9 @@ func _on_boss_defeated() -> void:
 	if victory_overlay != null:
 		if victory_overlay.has_method("configure"):
 			var stats := " · %s · %d PTS · RANK %s" % [RunMetricsScript.format_time(_run_metrics.elapsed), score, rank]
-			if district_id == "pendulum":
+			if practice_run:
+				victory_overlay.configure("PENDULUM WORKS CLEAR", "PRACTICE RUN" + stats, scene_file_path)
+			elif district_id == "pendulum":
 				victory_overlay.configure("PENDULUM WORKS CLEAR", "ZIPPORA RECONCILED · AFTERIMAGE UNLOCKED" + stats, "res://scenes/stages/PendulumWorks.tscn")
 			elif district_id == "canopy":
 				victory_overlay.configure("CANOPY TERRACES CLEAR", "HECTOR RECONCILED · SPLIT UNLOCKED" + stats, "res://scenes/stages/CanopyTerraces.tscn")
@@ -305,6 +367,12 @@ func _physics_process(delta: float) -> void:
 	if sector_cleared and current_sector < 3 and player.global_position.x > 6.8:
 		load_sector(current_sector + 1)
 	if camera != null:
-		camera.global_position.x = lerpf(camera.global_position.x, clampf(player.global_position.x, -2.5, 2.5), 0.12)
+		var crossing := district_id == "pendulum" and current_sector == 2
+		var camera_x := clampf(player.global_position.x * 0.42, -1.35, 1.35) if crossing else clampf(player.global_position.x, -2.5, 2.5)
+		camera.global_position.x = lerpf(camera.global_position.x, camera_x, 0.12)
+		if _arena_turbine != null and _arena_turbine.visible:
+			_arena_turbine.rotate_z(delta * 0.18)
+		if district_id == "pendulum":
+			camera.fov = lerpf(camera.fov, 31.0 if crossing else 25.0, 0.12)
 		if _backdrop != null and _backdrop.has_method("update_parallax"):
 			_backdrop.update_parallax(camera.global_position.x)

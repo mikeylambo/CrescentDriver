@@ -1,6 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/TitleScreen.gd" id="1_title"]
+
+[ext_resource type="Texture2D" path="res://assets/textures/parallax/sunline-city-band.tres" id="2_skyline"]
 
 [node name="TitleScreen" type="Control"]
 layout_mode = 3
@@ -18,6 +20,20 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.11, 0.22, 0.38, 1)
 
+[node name="Skyline" type="TextureRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("2_skyline")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Scrim" type="ColorRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.02, 0.05, 0.12, 0.78)
+
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
@@ -31,6 +47,7 @@ theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Center/VBox"]
 layout_mode = 2
+theme_override_font_sizes/font_size = 50
 text = "CRESCENT DRIVER"
 horizontal_alignment = 1
 
@@ -42,6 +59,14 @@ horizontal_alignment = 1
 [node name="PlayBtn" type="Button" parent="Center/VBox"]
 layout_mode = 2
 text = "Story Campaign · District Select"
+
+[node name="PracticeBtn" type="Button" parent="Center/VBox"]
+layout_mode = 2
+text = "Practice Sunrail Ascent + Kanon"
+
+[node name="PendulumPracticeBtn" type="Button" parent="Center/VBox"]
+layout_mode = 2
+text = "Practice Pendulum Works + Zippora"
 
 [node name="ModesBtn" type="Button" parent="Center/VBox"]
 layout_mode = 2
