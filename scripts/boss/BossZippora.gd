@@ -42,7 +42,8 @@ func _build_mesh() -> void:
 	visor.position = Vector3(0, 0.36, 0)
 	visor.material_override = mat_gold
 	add_child(visor)
-	SiblingRigScript.attach(self, "Zippora", Color(1.0, 0.8, 0.35), "Fighting_Idle", [body, visor])
+	SiblingRigScript.attach(self, "Zippora", Color(1.0, 0.8, 0.35), "Fighting_Idle", [body, visor], 1.15,
+		{"attack": ["Knife_Throw", "Kick_Spin", "OverhandThrow"], "hit": "Hit_Head", "phase": "Power_Burst", "move": "Run_Anime", "move_speed": 3.0})
 
 func reset_encounter() -> void:
 	hp = max_hp

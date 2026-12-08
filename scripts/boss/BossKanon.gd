@@ -1,4 +1,5 @@
 extends "res://scripts/enemies/EnemyBase.gd"
+const Art = preload("res://scripts/enemies/EnemyArt.gd")
 const SiblingRigScript = preload("res://scripts/visual/SiblingRig.gd")
 
 ## Kanon — Eldest Brother (Electric Blue · Sunline Skyway · Ricochet).
@@ -63,13 +64,22 @@ func _build_mesh() -> void:
 	_visual_root.add_child(core)
 
 	_shield_mesh = MeshInstance3D.new()
-	var sh := BoxMesh.new()
-	sh.size = Vector3(0.12, 1.05, 0.65)
-	_shield_mesh.mesh = sh
-	_shield_mesh.position = Vector3(-0.55, 0.0, 0.0)
-	_shield_mesh.material_override = HeroRigScript.make_toon_mat(Color(0.0, 0.60, 1.0), Color(0.0, 0.75, 1.0), 1.8)
+	# Crescent mirror barrier on his guarded side; a pearl rim + bright inner edge (Ricochet's mirror).
+	_shield_mesh.mesh = Art.extrude(Art.crescent(0.72, 0.2), 0.18)
+	_shield_mesh.position = Vector3(0.15, 0.08, 0.0)
+	_shield_mesh.material_override = HeroRigScript.make_toon_mat(Color(0.1, 0.55, 1.0), Color(0.15, 0.7, 1.0), 1.4)
 	_visual_root.add_child(_shield_mesh)
-	SiblingRigScript.attach(_visual_root, "Kanon", Color(0.35, 0.7, 1.0), "Idle_Shield", [torso, cannon, core])
+	var edge := MeshInstance3D.new()
+	edge.mesh = Art.extrude(Art.crescent(0.66, 0.2), 0.22)
+	edge.scale = Vector3(1.0, 0.94, 1.0)
+	edge.position = Vector3(0.02, 0, 0)
+	edge.material_override = HeroRigScript.make_toon_mat(Color(0.7, 0.95, 1.0), Color(0.7, 0.95, 1.0), 2.4)
+	_shield_mesh.add_child(edge)
+	SiblingRigScript.attach(_visual_root, "Kanon", Color(0.35, 0.7, 1.0), "Idle_Shield", [torso, cannon, core], 1.15,
+		{"attack": ["Spell_Simple_Shoot", "Pistol_Fire"], "hit": "Hit_Chest", "phase": "Power_Up", "move": "Flying_Forward", "move_speed": 2.6})
+	var rig := _visual_root.get_node_or_null("SiblingRig")
+	if rig != null:
+		rig.face_lock = func() -> float: return -1.0 if _shield_mesh != null and _shield_mesh.visible else 0.0
 
 func reset_encounter() -> void:
 	hp = max_hp

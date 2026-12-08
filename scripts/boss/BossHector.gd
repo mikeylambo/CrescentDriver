@@ -1,4 +1,5 @@
 extends "res://scripts/enemies/EnemyBase.gd"
+const Art = preload("res://scripts/enemies/EnemyArt.gd")
 const SiblingRigScript = preload("res://scripts/visual/SiblingRig.gd")
 
 ## Hector — Strategist Brother (Vivid Emerald · Canopy Terraces · Split).
@@ -17,6 +18,7 @@ var game_state_override: Node = null
 var _clock: float = 0.0
 var _attack_timer: float = 1.7
 var _phase_telegraph_timer: float = 0.0
+var _prisms: Array[Node3D] = []
 
 func _init() -> void:
 	max_hp = 500
@@ -35,15 +37,18 @@ func _build_mesh() -> void:
 	body.material_override = mat_white
 	add_child(body)
 
-	for ox in [-0.65, 0.65]:
-		var prism := MeshInstance3D.new()
-		var pm := PrismMesh.new()
-		pm.size = Vector3(0.28, 0.36, 0.28)
-		prism.mesh = pm
-		prism.position = Vector3(ox, 0.25, 0.0)
-		prism.material_override = mat_em
+	# Floating split-prisms: faceted emerald crystals in pearl frame rings, slowly turning.
+	for ox in [-0.7, 0.7]:
+		var prism := Node3D.new()
+		prism.name = "Prism"
+		prism.position = Vector3(ox, 0.3, 0.0)
 		add_child(prism)
-	SiblingRigScript.attach(self, "Hector", Color(0.4, 1.0, 0.7), "Idle_FoldArms", [body])
+		Art.part(prism, Art.crystal(0.16, 0.5), mat_em)
+		Art.part(prism, Art.crystal(0.07, 0.22), Art.mat(Color(0.75, 1.0, 0.88), 2.2), Vector3(0, 0, 0.06))
+		Art.part(prism, Art.torus(0.2, 0.24), Art.mat(Art.PEARL), Vector3.ZERO, Vector3(90, 0, 0))
+		_prisms.append(prism)
+	SiblingRigScript.attach(self, "Hector", Color(0.4, 1.0, 0.7), "Idle_FoldArms", [body], 1.15,
+		{"attack": ["Two-hand_Blast", "Spell_Simple_Shoot"], "hit": "Hit_Chest", "phase": "Angry"})
 
 func reset_encounter() -> void:
 	hp = max_hp
@@ -90,6 +95,10 @@ func spawn_phase2_tethers() -> void:
 		te.global_position = Vector3(home_pos.x + ox, 1.5, 0.0)
 
 func _physics_process(delta: float) -> void:
+	for i in _prisms.size():
+		var pr: Node3D = _prisms[i]
+		pr.rotation.y += delta * (1.4 if i == 0 else -1.4)
+		pr.position.y = 0.3 + sin(_clock * 2.0 + i * 1.6) * 0.06
 	if stagger_timer > 0.0:
 		stagger_timer = maxf(0.0, stagger_timer - delta)
 		return

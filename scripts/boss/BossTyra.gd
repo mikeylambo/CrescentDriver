@@ -55,7 +55,8 @@ func _build_mesh() -> void:
 	core.position = Vector3(0, 0.25, 0.22)
 	core.material_override = mat_violet
 	add_child(core)
-	SiblingRigScript.attach(self, "Tyra", Color(0.75, 0.55, 1.0), "Levitate_Idle", [body, core])
+	SiblingRigScript.attach(self, "Tyra", Color(0.75, 0.55, 1.0), "Levitate_Idle", [body, core], 1.15,
+		{"attack": ["Spell_Simple_Shoot", "Two_Handed_Overhead_Slam"], "hit": "Hit_Chest", "phase": "Power_Up"})
 
 func reset_encounter() -> void:
 	hp = max_hp

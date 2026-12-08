@@ -8,6 +8,8 @@ const EnemyProjectileScript = preload("res://scripts/enemies/EnemyProjectile.gd"
 
 signal defeated(enemy: Node)
 signal blocked_hit(impact_pos: Vector2)
+## Emitted on every shot (drives attack animation on rigged bodies).
+signal attacked(dir: Vector2)
 
 @export var max_hp: int = 80
 @export var hit_radius: float = 0.35
@@ -65,6 +67,7 @@ func _find_player() -> Node3D:
 func _fire_projectile(dir: Vector2, speed: float = 2.4, dmg: int = 12, color: Color = Color(1.0, 0.56, 0.50)) -> void:
 	if not is_inside_tree() or get_parent() == null:
 		return
+	attacked.emit(dir)
 	var proj := EnemyProjectileScript.new()
 	proj.setup(dir, speed, dmg, color)
 	get_parent().add_child(proj)

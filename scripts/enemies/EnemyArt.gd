@@ -68,3 +68,37 @@ static func crystal(r: float, h: float) -> SphereMesh:
 static func eye(parent: Node3D, pos: Vector3, r: float, c: Color = CYAN) -> void:
 	part(parent, sphere(r * 1.45, 16, 8), mat(NAVY), pos - Vector3(0, 0, r * 0.9))
 	part(parent, sphere(r, 16, 8), mat(c, 2.4), pos)
+
+## Extrude a closed 2D outline (XY) into a slab `depth` thick along Z.
+static func extrude(poly: PackedVector2Array, depth: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var idx := Geometry2D.triangulate_polygon(poly)
+	var hz := depth * 0.5
+	for face in [1.0, -1.0]:
+		st.set_normal(Vector3(0, 0, face))
+		for k in range(0, idx.size(), 3):
+			var order := [0, 1, 2] if face > 0.0 else [0, 2, 1]
+			for o in order:
+				var p := poly[idx[k + o]]
+				st.add_vertex(Vector3(p.x, p.y, hz * face))
+	var n := poly.size()
+	for i in n:
+		var a := poly[i]
+		var b := poly[(i + 1) % n]
+		var nrm := Vector3(b.y - a.y, -(b.x - a.x), 0).normalized()
+		st.set_normal(nrm)
+		for v in [Vector3(a.x, a.y, hz), Vector3(b.x, b.y, hz), Vector3(b.x, b.y, -hz), Vector3(a.x, a.y, hz), Vector3(b.x, b.y, -hz), Vector3(a.x, a.y, -hz)]:
+			st.add_vertex(v)
+	return st.commit()
+
+## Crescent outline bowed toward -X: outer arc radius r, inner arc offset by `bite`.
+static func crescent(r: float, bite: float, segs: int = 24) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in segs + 1:
+		var a := deg_to_rad(lerpf(125.0, 235.0, float(i) / segs))
+		pts.append(Vector2(cos(a), sin(a)) * r)
+	for i in range(segs, -1, -1):
+		var a := deg_to_rad(lerpf(132.0, 228.0, float(i) / segs))
+		pts.append(Vector2(cos(a), sin(a)) * r + Vector2(bite, 0))
+	return pts
