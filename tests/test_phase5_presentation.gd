@@ -47,9 +47,11 @@ func _test_deferred_minors(r) -> void:
 	# 5. GameHUD persists active rule tag across casts
 	var hud: CanvasLayer = load("res://scenes/ui/GameHUD.tscn").instantiate()
 	hud.mode_label = hud.get_node("Root/BottomLeft/ModeShapeLabel")
+	hud._rule_badge = Label.new()
+	hud.add_child(hud._rule_badge)
 	hud._on_rule_changed("ricochet")
 	hud._on_cast({"name": "Slash Line", "is_raw": false}, true)
-	r.assert_true("RICOCHET" in hud.mode_label.text, "GameHUD persistently shows active rule after cast")
+	r.assert_true(hud._rule_badge.text == "RICOCHET", "GameHUD persistently shows active rule after cast")
 	hud.free()
 
 func _test_audio_manager(r) -> void:

@@ -71,8 +71,6 @@ func _ready() -> void:
 	_run_metrics.reset(district_id, str(gs.run_mode) if gs != null and "run_mode" in gs else "story")
 	if hud != null and player != null:
 		hud.bind_player(player)
-		if district_id == "pendulum":
-			hud.use_pendulum_style()
 	if player != null:
 		if player.has_signal("player_defeated"):
 			player.player_defeated.connect(_on_player_defeated)

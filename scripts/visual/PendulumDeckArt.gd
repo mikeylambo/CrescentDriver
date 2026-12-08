@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DECK_SHADER := preload("res://scripts/visual/StageDeck.gdshader")
+
 const PEARL := Color("#eeeefa")
 const COBALT := Color("#233963")
 const AMBER := Color("#ffad2b")
@@ -8,7 +10,14 @@ const BRASS := Color("#bf7f2c")
 static func finish_deck(body: Node3D, size: Vector3) -> void:
 	var top := size.y * 0.5
 	var front := size.z * 0.5
-	box(body, Vector3(size.x, size.y, size.z), Vector3.ZERO, PEARL)
+	var shell := box(body, size, Vector3.ZERO, PEARL)
+	var panels := ShaderMaterial.new()
+	panels.shader = DECK_SHADER
+	panels.set_shader_parameter("surface_color", PEARL)
+	panels.set_shader_parameter("side_color", COBALT.lightened(0.42))
+	panels.set_shader_parameter("accent_color", AMBER)
+	panels.set_shader_parameter("panel_length", 1.07)
+	shell.material_override = panels
 	box(body, Vector3(size.x, 0.065, 0.045), Vector3(0, top - 0.045, front + 0.012), AMBER)
 	box(body, Vector3(size.x - 0.12, 0.16, size.z - 0.10), Vector3(0, -top - 0.05, 0), COBALT)
 	for side in [-1.0, 1.0]:

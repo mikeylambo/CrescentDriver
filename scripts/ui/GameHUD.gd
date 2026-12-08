@@ -22,7 +22,7 @@ var _style_badge: Label = null
 var _boss_lag_bar: ProgressBar = null
 var _air_rings: Control
 var _air_charges := 2
-var _pendulum_style := false
+var _rule_badge: Label
 
 var style_points: float = 0.0
 var style_rank: String = "C"
@@ -54,6 +54,7 @@ func _ready() -> void:
 		_air_rings.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		boost_label.add_child(_air_rings)
 		_air_rings.draw.connect(_draw_air_rings)
+	_build_gameplay_hud()
 	_refresh_status_label()
 
 func _ensure_extra_hud() -> void:
@@ -162,8 +163,10 @@ func set_run_readout(text: String) -> void:
 
 func _refresh_status_label() -> void:
 	if mode_label:
-		mode_label.text = "%s RULE · %s" % [_current_rule.to_upper(), _last_status]
-		mode_label.modulate = KineticThemeScript.get_rule_color(_current_rule).lightened(0.35)
+		mode_label.text = _last_status
+	if _rule_badge:
+		_rule_badge.text = _current_rule.to_upper()
+		_rule_badge.modulate = KineticThemeScript.get_rule_color(_current_rule).lightened(0.38)
 
 func bind_player(player: Node) -> void:
 	if player == null:
@@ -214,8 +217,49 @@ func _on_boosts(count: int) -> void:
 	if _air_rings != null:
 		_air_rings.queue_redraw()
 
-func use_pendulum_style() -> void:
-	_pendulum_style = true
+func _build_gameplay_hud() -> void:
+	var left := $Root/TopLeft as Control
+	left.position = Vector2(141, 37)
+	for index in range(2):
+		var meter := Label.new()
+		meter.position = Vector2(111, 37 + 22 * index)
+		meter.text = "HP" if index == 0 else "EN"
+		meter.add_theme_font_size_override("font_size", 12)
+		$Root.add_child(meter)
+	var portrait := TextureRect.new()
+	portrait.position = Vector2(22, 17)
+	portrait.size = Vector2(76, 76)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var portrait_path := "res://assets/textures/ui/crescent-portrait.webp"
+	if ResourceLoader.exists(portrait_path):
+		portrait.texture = load(portrait_path)
+	$Root.add_child(portrait)
+
+	var title := Label.new()
+	title.position = Vector2(111, 13)
+	title.text = "CRESCENT DRIVER"
+	title.add_theme_font_size_override("font_size", 17)
+	$Root.add_child(title)
+
+	var rule_panel := PanelContainer.new()
+	rule_panel.anchor_left = 1.0
+	rule_panel.anchor_right = 1.0
+	rule_panel.offset_left = -158
+	rule_panel.offset_right = -18
+	rule_panel.offset_top = 12
+	rule_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule_panel.add_theme_stylebox_override("panel", KineticThemeScript.make_box(
+		Color("#0b1932"), Color("#4681ad"), 1, 5, 10, 4))
+	_rule_badge = Label.new()
+	_rule_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rule_badge.add_theme_font_size_override("font_size", 14)
+	rule_panel.add_child(_rule_badge)
+	$Root.add_child(rule_panel)
+	_run_label.offset_top = 44
+	_run_label.offset_bottom = 66
+	_style_badge.offset_top = 68
+	_style_badge.offset_bottom = 90
 	KineticThemeScript.style_progress_bar(hp_bar, Color("#a5e833"), Color("#526e25"))
 	KineticThemeScript.style_progress_bar(energy_bar, Color("#1be5fa"), Color("#388297"))
 	var bezel := Control.new()
@@ -223,8 +267,8 @@ func use_pendulum_style() -> void:
 	$Root.add_child(bezel)
 	$Root.move_child(bezel, 0)
 	bezel.draw.connect(func():
-		var points := PackedVector2Array([Vector2(17, 9), Vector2(294, 9), Vector2(308, 22),
-			Vector2(294, 82), Vector2(17, 82), Vector2(8, 70), Vector2(8, 23)])
+		var points := PackedVector2Array([Vector2(21, 9), Vector2(410, 9), Vector2(427, 25),
+			Vector2(410, 105), Vector2(21, 105), Vector2(8, 91), Vector2(8, 24)])
 		bezel.draw_colored_polygon(points, Color(0.03, 0.08, 0.18, 0.95))
 		points.append(points[0])
 		bezel.draw_polyline(points, Color("#69e8ff"), 2.0, true))
@@ -244,12 +288,8 @@ func _draw_air_rings() -> void:
 	for i in range(2):
 		var center := Vector2(9 + 20 * i, 11)
 		var color := Color(1.0, 0.76, 0.24) if i < _air_charges else Color(0.48, 0.53, 0.62)
-		if _pendulum_style:
-			_air_rings.draw_polyline(PackedVector2Array([center + Vector2(-4, -5), center + Vector2(2, 0),
-				center + Vector2(-4, 5)]), color, 2.8, true)
-		else:
-			_air_rings.draw_circle(center, 7.5, Color(0.04, 0.10, 0.18, 0.92), true, -1.0, true)
-			_air_rings.draw_arc(center, 6.0, 0.0, TAU, 24, color, 2.0, true)
+		_air_rings.draw_polyline(PackedVector2Array([center + Vector2(-4, -5), center + Vector2(2, 0),
+			center + Vector2(-4, 5)]), color, 2.8, true)
 
 func _on_mode_changed(new_mode: String) -> void:
 	_last_status = "%s MODE · Ready" % new_mode.to_upper()
