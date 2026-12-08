@@ -62,3 +62,23 @@ func run(t) -> void:
 	t.assert_eq(r_raw_arch.get("type"), "arch", "Raw mode preserves Arc Bridge traversal")
 	var r_raw_ring: Dictionary = script.classify(loop_pts, "raw", "high", true, cfg)
 	t.assert_eq(r_raw_ring.get("type"), "circle", "Raw mode preserves Pulse Ring loop")
+
+	# 8. v0.5 parity: a fast flick that records a single stick sample still fires a line
+	var one := PackedVector2Array([Vector2(0.0, -0.98)])
+	var r_one: Dictionary = script.classify(one, "hybrid", "high", true, cfg)
+	t.assert_eq(r_one.get("type"), "line", "Single-sample stick flick classifies as line")
+	t.assert_true(Vector2(r_one.get("dir")).y < -0.9, "Single-sample flick aims where the stick points (up)")
+
+	# 9. v0.5 parity: mouse strokes use path geometry (tangent turn), not sweep around the pad centre.
+	# A mouse loop starts at the click point, so it only sweeps ~PI around (0,0).
+	var mouse_loop := PackedVector2Array()
+	for i in range(25):
+		var a := -PI * 0.5 + TAU * 0.97 * float(i) / 24.0
+		mouse_loop.append(Vector2(cos(a), sin(a)) * 0.6 + Vector2(0.0, 0.6))
+	var r_ml: Dictionary = script.classify(mouse_loop, "hybrid", "high", false, cfg)
+	t.assert_eq(r_ml.get("type"), "circle", "Mouse loop drawn from the click point classifies as circle")
+
+	# 10. Stick: a 200-degree coherent sweep is a crescent, not a ring (only the sweep threshold makes rings)
+	var big_arc := _make_arc(PI * 0.5, PI * 1.11, 0.95, 20)
+	var r_big: Dictionary = script.classify(big_arc, "hybrid", "high", true, cfg)
+	t.assert_eq(r_big.get("type"), "crescent", "200-degree stick sweep stays a crescent")

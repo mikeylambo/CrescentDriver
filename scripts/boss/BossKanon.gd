@@ -161,7 +161,8 @@ func _physics_process(delta: float) -> void:
 
 	_volley_timer -= delta
 	if _volley_timer <= 0.0 and p != null:
-		var angles: Array[float] = [-0.4, -0.2, 0.0, 0.2, 0.4] if phase == 2 else [-0.24, 0.0, 0.24]
+		var angles: Array[float] = []
+		angles.assign([-0.4, -0.2, 0.0, 0.2, 0.4] if phase == 2 else [-0.24, 0.0, 0.24])
 		var base_dir := Vector2(p.global_position.x - global_position.x, (p.global_position.y + 0.45) - global_position.y).normalized()
 		var base_ang := atan2(base_dir.y, base_dir.x)
 		var p_spd := 3.1 if phase == 2 else 2.5

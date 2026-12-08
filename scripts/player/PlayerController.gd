@@ -50,7 +50,17 @@ var pending_echoes: Array[Dictionary] = []
 var _rt_held_time: float = 0.0
 var _draw_canceled: bool = false
 var _smoothed_stick: Vector2 = Vector2.ZERO
+var _smoothed_valid: bool = false
 var _stick_active: bool = false
+var _rt_engaged: bool = false
+
+## v0.5 parity: per-frame gamepad snapshot in prototype screen space (y down).
+## Set by deterministic harness tests (tests/feel); null = read the real Input singleton.
+var input_override = null
+var _prev_pad: Dictionary = {}
+var _oneway_ex: Dictionary = {} # instance_id -> PhysicsBody3D currently excepted (pass-through)
+var _drop_from_y: float = -INF
+var _post_move_vy: float = NAN
 var _mouse_anchor: Vector2 = Vector2.ZERO
 var _current_anim: String = ""
 
@@ -78,10 +88,112 @@ func has_boost_iframes() -> bool:
 		return false
 	return dash_timer > (cfg.boost_time - cfg.boost_iframes)
 
-func compute_collision_mask(vy: float, drop_t: float) -> int:
-	if drop_t > 0.0 or vy > 0.05:
-		return 1 # Pass upward / drop through Layer-2 one-way platforms
-	return 3
+## v0.5 one-way rule: a Layer-2 platform is solid only when the feet were at/above its top
+## at the start of the step while not rising (prototype: `vy >= 0 && oldY+37 <= y+3`). It never
+## blocks from the side or below, and the platform being dropped through is ignored for drop_through_time.
+static func is_oneway_solid(feet_y: float, top_y: float, drop_t: float = 0.0, drop_from_y: float = -INF, vy: float = 0.0) -> bool:
+	if drop_t > 0.0 and absf(top_y - drop_from_y) < 0.25:
+		return false
+	if vy > 0.0:
+		return feet_y >= top_y
+	return feet_y >= top_y - 0.03
+
+static func oneway_surface_y(body: Node3D, x: float) -> float:
+	var top := -INF
+	for child in body.get_children():
+		var cs := child as CollisionShape3D
+		if cs == null or cs.disabled or cs.shape == null:
+			continue
+		var xf: Transform3D = cs.global_transform
+		if cs.shape is BoxShape3D:
+			var half: float = (cs.shape as BoxShape3D).size.y * 0.5
+			var n: Vector3 = xf.basis.y.normalized()
+			if n.y < 0.0:
+				n = -n
+			var c: Vector3 = xf * Vector3(0.0, half if xf.basis.y.y >= 0.0 else -half, 0.0)
+			top = maxf(top, c.y - n.x * (x - c.x) / maxf(0.2, n.y))
+		else:
+			var aabb: AABB = xf * cs.shape.get_debug_mesh().get_aabb()
+			top = maxf(top, aabb.end.y)
+	return top
+
+func _update_oneway_platforms(delta: float) -> void:
+	if not is_inside_tree() or get_world_3d() == null:
+		return
+	var q := PhysicsShapeQueryParameters3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.4 + absf(velocity.x * delta) * 2.0, 2.4 + absf(velocity.y * delta) * 2.0, 1.0)
+	q.shape = box
+	q.transform = Transform3D(Basis(), global_position + Vector3(0.0, 0.46, 0.0))
+	q.collision_mask = 2
+	q.exclude = [get_rid()]
+	var hits := get_world_3d().direct_space_state.intersect_shape(q, 24)
+	var seen := {}
+	var feet := global_position.y
+	for h in hits:
+		var body = h.get("collider")
+		if not (body is PhysicsBody3D) or (body.collision_layer & 1) != 0:
+			continue
+		var id: int = body.get_instance_id()
+		seen[id] = true
+		var solid := is_oneway_solid(feet, oneway_surface_y(body, global_position.x), drop_timer, _drop_from_y, velocity.y)
+		if solid and _oneway_ex.has(id):
+			remove_collision_exception_with(body)
+			_oneway_ex.erase(id)
+		elif not solid and not _oneway_ex.has(id):
+			add_collision_exception_with(body)
+			_oneway_ex[id] = body
+	for id in _oneway_ex.keys():
+		if not seen.has(id):
+			var b = _oneway_ex[id]
+			if is_instance_valid(b):
+				remove_collision_exception_with(b)
+			_oneway_ex.erase(id)
+
+func _standing_on_oneway() -> bool:
+	for i in range(get_slide_collision_count()):
+		var sc := get_slide_collision(i)
+		if sc != null and sc.get_normal().y > 0.5:
+			var col = sc.get_collider()
+			if col is CollisionObject3D and (col.collision_layer & 2) != 0 and (col.collision_layer & 1) == 0:
+				return true
+	return false
+
+## Reads one frame of input in v0.5 gamepad terms: raw stick values (no deadzone rescale),
+## keyboard as digital fallback, RT as an analog value for prototype hysteresis.
+func _read_pad() -> Dictionary:
+	if input_override != null:
+		var o: Dictionary = input_override
+		return {
+			"lx": float(o.get("lx", 0.0)), "ly": float(o.get("ly", 0.0)), "kx": 0.0, "ky": 0.0,
+			"jump": bool(o.get("lb", false)), "boost": bool(o.get("rb", false)),
+			"guard": bool(o.get("lt", false)), "rt": float(o.get("rt", 0.0)),
+			"rx": float(o.get("rx", 0.0)), "ry": float(o.get("ry", 0.0)), "cancel": bool(o.get("b", false)),
+			"jump_tap": false, "boost_tap": false, "cancel_tap": false,
+		}
+	var joy := -1
+	var pads := Input.get_connected_joypads()
+	if pads.size() > 0:
+		joy = pads[0]
+	var rt := Input.get_joy_axis(joy, JOY_AXIS_TRIGGER_RIGHT) if joy >= 0 else 0.0
+	if Input.is_action_pressed("draw_trigger"):
+		rt = maxf(rt, Input.get_action_raw_strength("draw_trigger"))
+	return {
+		"lx": Input.get_joy_axis(joy, JOY_AXIS_LEFT_X) if joy >= 0 else 0.0,
+		"ly": Input.get_joy_axis(joy, JOY_AXIS_LEFT_Y) if joy >= 0 else 0.0,
+		"kx": Input.get_axis("move_left", "move_right"),
+		"ky": Input.get_axis("move_up", "move_down"),
+		"jump": Input.is_action_pressed("jump"),
+		"boost": Input.is_action_pressed("boost"),
+		"guard": Input.is_action_pressed("guard"),
+		"rt": rt,
+		"rx": Input.get_joy_axis(joy, JOY_AXIS_RIGHT_X) if joy >= 0 else 0.0,
+		"ry": Input.get_joy_axis(joy, JOY_AXIS_RIGHT_Y) if joy >= 0 else 0.0,
+		"cancel": Input.is_action_pressed("cancel_draw"),
+		"jump_tap": Input.is_action_just_pressed("jump"),
+		"boost_tap": Input.is_action_just_pressed("boost"),
+		"cancel_tap": Input.is_action_just_pressed("cancel_draw"),
+	}
 
 func update_safe_ledge(floor_collider: Object) -> void:
 	if floor_collider != null and floor_collider is Node and floor_collider.is_in_group("temporary_platforms"):
@@ -108,10 +220,12 @@ func begin_mouse_draw(norm_pt: Vector2) -> void:
 func update_mouse_draw(norm_pt: Vector2) -> void:
 	if not is_mouse_drawing:
 		return
-	var q := Vector2(clampf(norm_pt.x, -1.0, 1.0), clampf(norm_pt.y, -1.0, 1.0))
+	var q := Vector2(clampf(norm_pt.x, -2.0, 2.0), clampf(norm_pt.y, -2.0, 2.0))
 	if stroke_points.is_empty() or q.distance_to(stroke_points[stroke_points.size() - 1]) > 0.035:
 		if stroke_points.size() < 200:
 			stroke_points.append(q)
+		else:
+			stroke_points[199] = q
 	_update_draw_preview()
 
 func end_mouse_draw(mode_override: String = "") -> Dictionary:
@@ -119,7 +233,7 @@ func end_mouse_draw(mode_override: String = "") -> Dictionary:
 	var gs := _get_gs()
 	var mode: String = mode_override if mode_override != "" else (gs.mode if gs else "hybrid")
 	var res: Dictionary
-	if stroke_points.size() >= 2:
+	if stroke_points.size() >= 2 and _stroke_length(stroke_points) >= 0.13:
 		res = try_cast_stroke(stroke_points, mode, true, false)
 	else:
 		is_drawing = false
@@ -127,6 +241,12 @@ func end_mouse_draw(mode_override: String = "") -> Dictionary:
 		res = quick_cast()
 	_update_draw_preview()
 	return res
+
+static func _stroke_length(pts: PackedVector2Array) -> float:
+	var l := 0.0
+	for i in range(1, pts.size()):
+		l += pts[i].distance_to(pts[i - 1])
+	return l
 
 func cancel_active_draw() -> void:
 	is_drawing = false
@@ -189,6 +309,12 @@ func start_boost(input_dir: Vector2, on_ground: bool) -> bool:
 		jm.on_boost(global_position if is_inside_tree() else position)
 	_set_anim("Shield_Dash_RM" if ring_shield_timer > 0.0 else "Flying_Forward_Super")
 	return true
+
+func _end_boost() -> void:
+	dash_timer = 0.0
+	velocity.y = 0.0
+	carry_vx = boost_dir.x * cfg.boost_speed
+	carry_timer = cfg.carry_time
 
 func apply_external_knockback(vx: float, vy: float, duration: float = 0.22) -> void:
 	carry_vx = vx
@@ -373,6 +499,8 @@ func reset_for_sector(spawn_pos: Vector3) -> void:
 	melee_contact_cooldown = 0.0
 	is_drawing = false
 	is_mouse_drawing = false
+	_rt_engaged = false
+	_draw_canceled = false
 	stroke_points.clear()
 	pending_echoes.clear()
 	_update_draw_preview()
@@ -388,12 +516,20 @@ func _physics_process(delta: float) -> void:
 	melee_contact_cooldown = maxf(0.0, melee_contact_cooldown - delta)
 	drop_timer = maxf(0.0, drop_timer - delta)
 
+	var pad := _read_pad()
+	var prev := _prev_pad
+	_prev_pad = pad
+	var jump_pressed: bool = (pad.jump and not prev.get("jump", false)) or pad.jump_tap
+	var jump_released: bool = prev.get("jump", false) and not pad.jump
+	var boost_pressed: bool = (pad.boost and not prev.get("boost", false)) or pad.boost_tap
+	var cancel_pressed: bool = (pad.cancel and not prev.get("cancel", false)) or pad.cancel_tap
+
 	var shield_vis := get_node_or_null("ShieldVisual")
 	if shield_vis != null:
 		shield_vis.visible = ring_shield_timer > 0.0 or guard_held
 
 	var was_guard := guard_held
-	guard_held = Input.is_action_pressed("guard")
+	guard_held = bool(pad.guard)
 	if guard_held and not was_guard:
 		guard_elapsed = 0.0
 	elif guard_held:
@@ -408,33 +544,41 @@ func _physics_process(delta: float) -> void:
 		if absf(energy - prev_e) > 0.01:
 			energy_changed.emit(energy)
 
-	if Input.is_action_just_pressed("toggle_mode"):
-		var gs := _get_gs()
-		if gs:
-			gs.toggle_mode()
-
-	if Input.is_action_just_pressed("rule_next"):
-		var gs := _get_gs()
-		if gs:
-			gs.cycle_rule(1)
-	elif Input.is_action_just_pressed("rule_prev"):
-		var gs := _get_gs()
-		if gs:
-			gs.cycle_rule(-1)
+	if input_override == null:
+		if Input.is_action_just_pressed("toggle_mode"):
+			var gs := _get_gs()
+			if gs:
+				gs.toggle_mode()
+		if Input.is_action_just_pressed("rule_next"):
+			var gs := _get_gs()
+			if gs:
+				gs.cycle_rule(1)
+		elif Input.is_action_just_pressed("rule_prev"):
+			var gs := _get_gs()
+			if gs:
+				gs.cycle_rule(-1)
 
 	_process_pending_echoes(delta)
-	_handle_draw_input(delta)
+	_handle_draw_input(delta, pad, cancel_pressed)
 
-	var move_x := Input.get_axis("move_left", "move_right")
-	var move_y := Input.get_axis("move_down", "move_up")
+	# v0.5 moveDirection(): raw stick when past 0.28, else keyboard (digital).
+	var stick := Vector2(pad.lx, pad.ly)
+	var dir_screen: Vector2 = stick if stick.length() > 0.28 else Vector2(pad.kx, pad.ky)
+	# v0.5 walk: raw stick X when |x| > 0.18 (no deadzone rescale), else keyboard.
+	var move_x: float = pad.lx if absf(pad.lx) > 0.18 else pad.kx
 
-	if Input.is_action_just_pressed("boost"):
-		start_boost(Vector2(move_x, move_y), is_on_floor())
+	if boost_pressed:
+		start_boost(Vector2(dir_screen.x, -dir_screen.y), is_on_floor())
 
-	if Input.is_action_just_pressed("jump"):
-		if is_on_floor() and move_y < -0.55:
-			drop_timer = cfg.drop_through_time
-			velocity.y = -1.1
+	if jump_pressed:
+		if dir_screen.y > 0.55:
+			# v0.5: down + jump drops through a one-way platform; on solid ground it does nothing.
+			if is_on_floor() and _standing_on_oneway():
+				drop_timer = cfg.drop_through_time
+				_drop_from_y = global_position.y
+				velocity.y = -1.1
+				global_position.y -= 0.08
+				jump_buffer_timer = 0.0
 		else:
 			jump_buffer_timer = cfg.jump_buffer
 	else:
@@ -457,12 +601,19 @@ func _physics_process(delta: float) -> void:
 		coyote_timer = maxf(0.0, coyote_timer - delta)
 
 	if dash_timer > 0.0:
+		var powered := minf(delta, dash_timer)
 		dash_timer = maxf(0.0, dash_timer - delta)
 		velocity = Vector3(boost_dir.x * cfg.boost_speed, boost_dir.y * cfg.boost_speed, 0.0)
 		if dash_timer <= 0.0:
-			velocity.y = 0.0
-			carry_vx = boost_dir.x * cfg.boost_speed
-			carry_timer = cfg.carry_time
+			_end_boost()
+			# v0.5 splits the final frame: boost for the powered part, then carry (k=1, full
+			# speed) + gravity for the remainder, which also counts against the carry timer.
+			var rem := delta - powered
+			carry_timer = maxf(0.0, carry_timer - rem)
+			velocity.x = boost_dir.x * cfg.boost_speed
+			var g_rem: float = -cfg.gravity * rem
+			velocity.y = (boost_dir.y * cfg.boost_speed * powered + g_rem * rem) / delta
+			_post_move_vy = g_rem
 	else:
 		if absf(move_x) > 0.1:
 			facing = signf(move_x)
@@ -479,68 +630,101 @@ func _physics_process(delta: float) -> void:
 			jump_buffer_timer = 0.0
 			coyote_timer = 0.0
 			_set_anim("Jump_Start")
-		elif Input.is_action_just_released("jump") and velocity.y > 0.0:
+		elif jump_released and velocity.y > 0.0:
 			velocity.y *= cfg.jump_cut_mult
 
 		velocity.y = maxf(-cfg.max_fall_speed, velocity.y - cfg.gravity * delta)
 
-	collision_mask = compute_collision_mask(velocity.y, drop_timer)
+	collision_mask = 3
 	velocity.z = 0.0
+	_update_oneway_platforms(delta)
 	move_and_slide()
 	global_position.z = 0.0
+	if not is_nan(_post_move_vy):
+		if velocity.y != 0.0 or not is_on_floor():
+			velocity.y = _post_move_vy
+		_post_move_vy = NAN
+	# v0.5: a downward boost ends on touchdown and an upward boost ends at a ceiling;
+	# the remaining momentum becomes the normal carry.
+	if dash_timer > 0.0 and ((boost_dir.y < 0.0 and is_on_floor()) or (boost_dir.y > 0.0 and is_on_ceiling())):
+		_end_boost()
 	_update_locomotion_anim(move_x)
 
-func _handle_draw_input(delta: float) -> void:
+func _assist_level() -> String:
+	var gs := _get_gs()
+	return gs.assist if gs else "high"
+
+func _add_stick_point(q: Vector2) -> void:
+	q = Vector2(clampf(q.x, -1.0, 1.0), clampf(q.y, -1.0, 1.0))
+	if stroke_points.is_empty() or q.distance_to(stroke_points[stroke_points.size() - 1]) > 0.035:
+		if stroke_points.size() < 200:
+			stroke_points.append(q)
+		else:
+			stroke_points[199] = q
+		_update_draw_preview()
+
+## v0.5 input(): RT hysteresis (engage > 0.48, hold > 0.22), assist-weighted stick smoothing that
+## restarts whenever the stick recentres, a centre point when the stick returns to neutral,
+## any recorded sample casts on release, and an empty short tap quick-casts.
+func _handle_draw_input(delta: float, pad: Dictionary = {}, cancel_pressed: bool = false) -> void:
 	if is_mouse_drawing:
 		return
+	if pad.is_empty():
+		pad = _read_pad()
 	var gs := _get_gs()
 	var dz: float = gs.deadzone if gs else 0.30
 	var mode: String = gs.mode if gs else "hybrid"
-	var rt_down := Input.is_action_pressed("draw_trigger")
-	if rt_down and not is_drawing and not _draw_canceled:
+	var trigger: float = float(pad.get("rt", 0.0))
+	var held: bool = trigger > 0.22 if _rt_engaged else trigger > 0.48
+	if held and not _rt_engaged:
+		_rt_engaged = true
 		is_drawing = true
+		_draw_canceled = false
 		stroke_points.clear()
 		_rt_held_time = 0.0
-		_smoothed_stick = Vector2.ZERO
+		_smoothed_valid = false
 		_stick_active = false
 		_set_anim("Spell_Simple_Enter")
-	if is_drawing:
+		_update_draw_preview()
+	if held and not _draw_canceled:
 		_rt_held_time += delta
-		if Input.is_action_just_pressed("cancel_draw"):
-			is_drawing = false
-			_draw_canceled = true
-			stroke_points.clear()
-			_update_draw_preview()
-			return
-		var joy_id := 0
-		var pads := Input.get_connected_joypads()
-		if pads.size() > 0:
-			joy_id = pads[0]
-		var rx := Input.get_joy_axis(joy_id, JOY_AXIS_RIGHT_X)
-		var ry := Input.get_joy_axis(joy_id, JOY_AXIS_RIGHT_Y)
-		var mag := Vector2(rx, ry).length()
-		_stick_active = (mag > dz * 0.75) if _stick_active else (mag > dz)
+		var s := Vector2(float(pad.get("rx", 0.0)), float(pad.get("ry", 0.0)))
+		var m := s.length()
+		_stick_active = (m > dz * 0.75) if _stick_active else (m > dz)
 		if _stick_active:
-			var r := clampf((mag - dz) / maxf(0.05, 1.0 - dz), 0.0, 1.0)
-			var q := Vector2(rx, ry).normalized() * r
+			var r := clampf((m - dz) / maxf(0.05, 1.0 - dz), 0.0, 1.0)
+			var q := s.normalized() * r
+			var assist := _assist_level()
+			var mix := 0.64 if assist == "high" else (0.78 if assist == "mid" else 1.0)
 			if r > 0.09:
-				_smoothed_stick = q if _smoothed_stick.length() < 0.01 else _smoothed_stick.lerp(q, 0.65)
+				if not _smoothed_valid or _smoothed_stick.distance_to(q) > 0.95:
+					_smoothed_stick = q
+					_smoothed_valid = true
+				else:
+					_smoothed_stick += (q - _smoothed_stick) * mix
 				if stroke_points.is_empty() or _smoothed_stick.distance_to(stroke_points[stroke_points.size() - 1]) > 0.045:
-					if stroke_points.size() < 200:
-						stroke_points.append(_smoothed_stick)
-						_update_draw_preview()
-	if not rt_down:
-		if is_drawing:
-			if stroke_points.size() >= 2:
+					_add_stick_point(_smoothed_stick)
+		else:
+			if not stroke_points.is_empty() and stroke_points[stroke_points.size() - 1].length() > 0.15:
+				_add_stick_point(Vector2.ZERO)
+			_smoothed_valid = false
+	if cancel_pressed and _rt_engaged:
+		stroke_points.clear()
+		_draw_canceled = true
+		is_drawing = false
+		_update_draw_preview()
+	if not held and _rt_engaged:
+		_rt_engaged = false
+		if not _draw_canceled:
+			if not stroke_points.is_empty():
 				try_cast_stroke(stroke_points, mode, true, true)
 			elif _rt_held_time < 0.32:
-				is_drawing = false
 				quick_cast()
-			else:
-				is_drawing = false
-			stroke_points.clear()
-			_update_draw_preview()
+		is_drawing = false
 		_draw_canceled = false
+		_smoothed_valid = false
+		stroke_points.clear()
+		_update_draw_preview()
 
 func _update_draw_preview() -> void:
 	var preview := get_node_or_null("DrawPreview") as MeshInstance3D
