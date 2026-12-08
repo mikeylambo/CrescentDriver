@@ -97,6 +97,12 @@ func _ensure_extra_hud() -> void:
 		var dev := str(st.last_input_device) if st != null and "last_input_device" in st else "keyboard"
 		_glyph_label.text = KineticThemeScript.get_glyph_hint(dev)
 		root.add_child(_glyph_label)
+		# The always-on strip is retired: first-time contextual prompts teach instead.
+		_glyph_label.visible = false
+		var prompts := preload("res://scripts/ui/ButtonPrompts.gd").new()
+		prompts.name = "ButtonPrompts"
+		prompts.hud = self
+		root.add_child(prompts)
 
 	if _panels == null:
 		# Painted mockup panels replace the plain bars visually; the bars stay as the data model.

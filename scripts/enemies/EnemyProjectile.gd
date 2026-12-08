@@ -10,6 +10,7 @@ var _mesh_inst: MeshInstance3D = null
 
 func setup(dir: Vector2, speed: float = 2.4, dmg: int = 12, color: Color = Color(1.0, 0.56, 0.50)) -> void:
 	add_to_group("transient_entities")
+	add_to_group("enemy_projectiles")
 	vel = dir.normalized() * speed
 	damage = dmg
 	_build_visual(color)

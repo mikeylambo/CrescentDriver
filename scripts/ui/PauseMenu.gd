@@ -16,6 +16,9 @@ var _shake_chk: CheckButton = null
 var _haptics_chk: CheckButton = null
 var _cb_chk: CheckButton = null
 var _calm_chk: CheckButton = null
+var _controls_box: VBoxContainer = null
+const PromptsScript = preload("res://scripts/ui/ButtonPrompts.gd")
+const CONTROL_ROWS := [["move_right", "Move"], ["jump", "Jump"], ["boost", "Boost (8-way, free)"], ["draw_trigger", "Draw a shape"], ["cancel_draw", "Cancel drawing"], ["guard", "Tap: Parry · Hold: Guard"], ["rule_prev", "Previous rule"], ["rule_next", "Next rule"], ["construct_modifier", "Overdrive"], ["toggle_mode", "Hybrid / Raw mode"]]
 var _inf_energy_chk: CheckButton = null
 var _mode_btn: Button = null
 var _diff_btn: Button = null
@@ -197,6 +200,20 @@ func _build_ui() -> void:
 	_music_btn.pressed.connect(_on_cycle_music)
 	audio_row.add_child(_music_btn)
 
+	var ctl_lbl := Label.new()
+	ctl_lbl.text = "CONTROLS"
+	ctl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ctl_lbl.modulate = Color(1.0, 0.84, 0.34)
+	vb.add_child(ctl_lbl)
+	_controls_box = VBoxContainer.new()
+	_controls_box.add_theme_constant_override("separation", 2)
+	vb.add_child(_controls_box)
+
+	var replay := Button.new()
+	replay.text = "Replay Button Prompts"
+	replay.pressed.connect(_on_replay_prompts)
+	vb.add_child(replay)
+
 	var kb_lbl := Label.new()
 	kb_lbl.text = "KEYBOARD REMAPPING (Click, then press a key)"
 	kb_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -215,6 +232,41 @@ func _build_ui() -> void:
 	reset_kb.pressed.connect(_on_reset_keybinds)
 	vb.add_child(reset_kb)
 
+## Icon rows for the current device, read from the live InputMap (rebinds included).
+func _rebuild_controls() -> void:
+	if _controls_box == null:
+		return
+	for c in _controls_box.get_children():
+		c.queue_free()
+	var dev := PromptsScript.device()
+	for row in CONTROL_ROWS:
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 4)
+		var icons := HBoxContainer.new()
+		icons.custom_minimum_size = Vector2(150, 30)
+		icons.alignment = BoxContainer.ALIGNMENT_END
+		for g in PromptsScript.glyphs_for(str(row[0]), dev):
+			var p := PromptsScript.ICON_DIR + g + ".png"
+			if not ResourceLoader.exists(p):
+				continue
+			var tr := TextureRect.new()
+			tr.texture = load(p)
+			tr.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.custom_minimum_size = Vector2(0, 30)
+			icons.add_child(tr)
+		hb.add_child(icons)
+		var lb := Label.new()
+		lb.text = "  " + str(row[1])
+		hb.add_child(lb)
+		_controls_box.add_child(hb)
+
+func _on_replay_prompts() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs != null and "taught" in gs:
+		gs.taught = {}
+		_persist()
+
 func _start_rebind(action_name: String) -> void:
 	_rebinding_action = action_name
 	_sync_from_state()
@@ -228,6 +280,7 @@ func _on_reset_keybinds() -> void:
 	_sync_from_state()
 
 func _sync_from_state() -> void:
+	_rebuild_controls()
 	var gs := get_node_or_null("/root/GameState")
 	if gs == null:
 		return

@@ -49,6 +49,7 @@ var reduce_shake: bool = false
 var haptics_enabled: bool = true
 var infinite_energy: bool = false
 var colorblind_shapes: bool = false
+var taught: Dictionary = {}  # first-time button prompts already learned (ButtonPrompts)
 var calm_backdrop: bool = true  # backdrop desaturate/dim so the play layer reads first
 var sfx_volume: float = 0.80
 var music_volume: float = 0.45

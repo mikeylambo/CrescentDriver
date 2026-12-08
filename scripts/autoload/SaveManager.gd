@@ -77,6 +77,7 @@ func save_state(state: Object, path: String = "") -> bool:
 		"reduce_flashes": bool(state.reduce_flashes),
 		"reduce_shake": bool(state.reduce_shake),
 		"calm_backdrop": bool(state.calm_backdrop),
+		"taught": state.taught.duplicate() if "taught" in state else {},
 		"haptics_enabled": bool(state.haptics_enabled),
 		"infinite_energy": bool(state.infinite_energy),
 		"colorblind_shapes": bool(state.colorblind_shapes) if "colorblind_shapes" in state else false,
@@ -132,6 +133,9 @@ func load_state(state: Object, path: String = "") -> bool:
 	state.reduce_flashes = bool(parsed.get("reduce_flashes", false))
 	state.reduce_shake = bool(parsed.get("reduce_shake", false))
 	state.calm_backdrop = bool(parsed.get("calm_backdrop", true))
+	if "taught" in state:
+		var tv: Variant = parsed.get("taught", {})
+		state.taught = tv if tv is Dictionary else {}
 	state.haptics_enabled = bool(parsed.get("haptics_enabled", true))
 	state.infinite_energy = bool(parsed.get("infinite_energy", false))
 	if "colorblind_shapes" in state:
