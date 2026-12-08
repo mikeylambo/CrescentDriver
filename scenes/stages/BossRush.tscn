@@ -1,8 +1,7 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/stages/BossRushController.gd" id="1_rush"]
 [ext_resource type="PackedScene" path="res://scenes/player/CrescentPlayer.tscn" id="2_player"]
-[ext_resource type="Script" path="res://scripts/visual/HeroRigSetup.gd" id="3_rig"]
 [ext_resource type="PackedScene" path="res://scenes/ui/GameHUD.tscn" id="4_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/VictoryOverlay.tscn" id="5_victory"]
 [ext_resource type="Shader" path="res://scripts/visual/ToonShader.gdshader" id="6_toon"]
@@ -97,9 +96,6 @@ surface_material_override/0 = SubResource("Mat_wall")
 
 [node name="CrescentPlayer" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0.3, 0)
-
-[node name="HeroRig" type="Node3D" parent="CrescentPlayer/VisualRoot"]
-script = ExtResource("3_rig")
 
 [node name="GameHUD" parent="." instance=ExtResource("4_hud")]
 

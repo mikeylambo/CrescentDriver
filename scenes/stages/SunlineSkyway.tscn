@@ -1,8 +1,7 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/stages/SectorManager.gd" id="1_mgr"]
 [ext_resource type="PackedScene" path="res://scenes/player/CrescentPlayer.tscn" id="2_player"]
-[ext_resource type="Script" path="res://scripts/visual/HeroRigSetup.gd" id="3_rig"]
 [ext_resource type="PackedScene" path="res://scenes/ui/GameHUD.tscn" id="4_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/VictoryOverlay.tscn" id="5_victory"]
 [ext_resource type="Shader" path="res://scripts/visual/ToonShader.gdshader" id="6_toon"]
@@ -185,9 +184,6 @@ mesh = SubResource("Mesh_exit")
 
 [node name="CrescentPlayer" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0.25, 0)
-
-[node name="HeroRig" type="Node3D" parent="CrescentPlayer/VisualRoot"]
-script = ExtResource("3_rig")
 
 [node name="GameHUD" parent="." instance=ExtResource("4_hud")]
 

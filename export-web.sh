@@ -30,3 +30,4 @@ fi
 for extension in html js wasm pck; do
     test -s "build/web/index.$extension"
 done
+"$engine" --headless --main-pack "$PWD/build/web/index.pck" --script "$PWD/tests/test_exported_player.gd"

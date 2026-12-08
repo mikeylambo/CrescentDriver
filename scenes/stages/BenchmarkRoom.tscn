@@ -1,8 +1,7 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/stages/BenchmarkRoom.gd" id="0_bench"]
 [ext_resource type="PackedScene" path="res://scenes/player/CrescentPlayer.tscn" id="1_player"]
-[ext_resource type="Script" path="res://scripts/visual/HeroRigSetup.gd" id="2_rig"]
 [ext_resource type="PackedScene" path="res://scenes/ui/GameHUD.tscn" id="3_hud"]
 [ext_resource type="Shader" path="res://scripts/visual/ToonShader.gdshader" id="4_toon"]
 
@@ -96,8 +95,5 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, -10)
 
 [node name="CrescentPlayer" parent="." instance=ExtResource("1_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0.2, 0)
-
-[node name="HeroRig" type="Node3D" parent="CrescentPlayer/VisualRoot"]
-script = ExtResource("2_rig")
 
 [node name="GameHUD" parent="." instance=ExtResource("3_hud")]
