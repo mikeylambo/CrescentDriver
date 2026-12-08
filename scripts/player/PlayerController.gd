@@ -51,6 +51,7 @@ var _rt_held_time: float = 0.0
 var _draw_canceled: bool = false
 var _smoothed_stick: Vector2 = Vector2.ZERO
 var _stick_active: bool = false
+var _draw_trigger_held := false
 var _mouse_anchor: Vector2 = Vector2.ZERO
 var _current_anim: String = ""
 
@@ -456,13 +457,20 @@ func _physics_process(delta: float) -> void:
 	else:
 		coyote_timer = maxf(0.0, coyote_timer - delta)
 
+	var boost_ended := false
+	var exit_vertical_speed := 0.0
 	if dash_timer > 0.0:
+		var powered_time := minf(dash_timer, delta)
 		dash_timer = maxf(0.0, dash_timer - delta)
 		velocity = Vector3(boost_dir.x * cfg.boost_speed, boost_dir.y * cfg.boost_speed, 0.0)
-		if dash_timer <= 0.0:
-			velocity.y = 0.0
-			carry_vx = boost_dir.x * cfg.boost_speed
-			carry_timer = cfg.carry_time
+		boost_ended = dash_timer <= 0.0
+		if boost_ended:
+			var coast_time := delta - powered_time
+			exit_vertical_speed = -cfg.gravity * coast_time
+			# Average powered travel and the remaining coast over the fixed tick.
+			velocity.y = (velocity.y * powered_time + exit_vertical_speed * coast_time) / delta
+			carry_vx = velocity.x
+			carry_timer = maxf(0.0, cfg.carry_time - coast_time)
 	else:
 		if absf(move_x) > 0.1:
 			facing = signf(move_x)
@@ -487,6 +495,16 @@ func _physics_process(delta: float) -> void:
 	collision_mask = compute_collision_mask(velocity.y, drop_timer)
 	velocity.z = 0.0
 	move_and_slide()
+	if dash_timer > 0.0 and ((boost_dir.y < 0.0 and is_on_floor()) or (boost_dir.y > 0.0 and is_on_ceiling())):
+		dash_timer = 0.0
+		boost_ended = true
+		carry_vx = boost_dir.x * cfg.boost_speed
+		carry_timer = cfg.carry_time
+	if boost_ended:
+		velocity.y = 0.0 if is_on_floor() else exit_vertical_speed
+		if is_on_floor():
+			air_boosts = cfg.air_boost_max
+			air_boosts_changed.emit(air_boosts)
 	global_position.z = 0.0
 	_update_locomotion_anim(move_x)
 
@@ -496,7 +514,9 @@ func _handle_draw_input(delta: float) -> void:
 	var gs := _get_gs()
 	var dz: float = gs.deadzone if gs else 0.30
 	var mode: String = gs.mode if gs else "hybrid"
-	var rt_down := Input.is_action_pressed("draw_trigger")
+	var release_threshold := 0.22 if _draw_trigger_held else 0.48
+	var rt_down := Input.get_action_raw_strength("draw_trigger") > release_threshold
+	_draw_trigger_held = rt_down
 	if rt_down and not is_drawing and not _draw_canceled:
 		is_drawing = true
 		stroke_points.clear()
@@ -524,20 +544,31 @@ func _handle_draw_input(delta: float) -> void:
 			var r := clampf((mag - dz) / maxf(0.05, 1.0 - dz), 0.0, 1.0)
 			var q := Vector2(rx, ry).normalized() * r
 			if r > 0.09:
-				_smoothed_stick = q if _smoothed_stick.length() < 0.01 else _smoothed_stick.lerp(q, 0.65)
+				var assist: String = gs.assist if gs else "high"
+				var blend := 0.64 if assist == "high" else (0.78 if assist == "mid" else 1.0)
+				if _smoothed_stick == Vector2.ZERO or _smoothed_stick.distance_to(q) > 0.95:
+					_smoothed_stick = q
+				else:
+					_smoothed_stick = _smoothed_stick.lerp(q, blend)
 				if stroke_points.is_empty() or _smoothed_stick.distance_to(stroke_points[stroke_points.size() - 1]) > 0.045:
 					if stroke_points.size() < 200:
 						stroke_points.append(_smoothed_stick)
 						_update_draw_preview()
+		else:
+			if not stroke_points.is_empty() and stroke_points[-1].length() > 0.15 and stroke_points.size() < 200:
+				stroke_points.append(Vector2.ZERO)
+				_update_draw_preview()
+			_smoothed_stick = Vector2.ZERO
 	if not rt_down:
 		if is_drawing:
 			if stroke_points.size() >= 2:
 				try_cast_stroke(stroke_points, mode, true, true)
-			elif _rt_held_time < 0.32:
+			elif stroke_points.is_empty() and _rt_held_time < 0.32:
 				is_drawing = false
 				quick_cast()
 			else:
 				is_drawing = false
+			is_drawing = false
 			stroke_points.clear()
 			_update_draw_preview()
 		_draw_canceled = false
