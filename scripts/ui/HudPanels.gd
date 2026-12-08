@@ -453,12 +453,33 @@ func _draw_boss_bar() -> void:
 		_tex("boss-bar-fill-gold", Rect2(Vector2(cx, cy), Vector2(cw * _boss_shown, ch)), flash)
 	var name_label: Label = hud.get("boss_name_label")
 	var title := boss_short_name(name_label.text if name_label != null else "BOSS")
+	# Boss portrait medallion overlapping the plate's left end; pops in with the bar
+	var spk: Dictionary = load("res://scripts/ui/DialogueBanner.gd").SPEAKERS
+	if spk.has(title):
+		var spec: Array = spk[title]
+		if not tex.has("boss_" + title) and ResourceLoader.exists(spec[0]):
+			tex["boss_" + title] = load(spec[0])
+		var ptex: Texture2D = tex.get("boss_" + title)
+		var pop := ease(clampf(_boss_intro * 3.0 - 0.6, 0.0, 1.0), -2.0)
+		var pr := h * 0.78 * pop
+		var pcen := Vector2(o.x - h * 0.15, o.y + h * 0.5)
+		if ptex != null and pr > 1.0:
+			draw_circle(pcen, pr + 4.0, INK)
+			var pts := PackedVector2Array()
+			var uvs := PackedVector2Array()
+			for i in 48:
+				var a := TAU * i / 48.0
+				var d := Vector2(cos(a), sin(a))
+				pts.append(pcen + d * pr)
+				uvs.append(spec[1] + d * float(spec[2]))
+			draw_colored_polygon(pts, Color.WHITE.lerp(Color(2.2, 2.2, 2.2), _boss_shake * 0.6), uvs, ptex)
+			draw_arc(pcen, pr + 1.5, 0, TAU, 48, spec[3], 3.0, true)
 	var fs := int(h * 0.42)
-	var max_w := w * 0.17
+	var max_w := w * 0.14
 	var tw := _font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	if tw > max_w:
 		fs = int(fs * max_w / tw)
-	_text(Vector2(o.x + w * 0.022, o.y + h * 0.68), title, fs, PEARL, 6)
+	_text(Vector2(o.x + w * 0.055, o.y + h * 0.68), title, fs, PEARL, 6)
 
 ## "KANON — SUNLINE SKYWAY" / "ROUND 1/4 · KANON (SUNLINE)" -> "KANON"
 static func boss_short_name(full: String) -> String:
