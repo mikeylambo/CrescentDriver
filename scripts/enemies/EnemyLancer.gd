@@ -5,7 +5,10 @@ extends "res://scripts/enemies/EnemyBase.gd"
 var telegraph_time: float = 0.48
 var fire_interval: float = 2.0
 var _clock: float = 1.4
-var _telegraph_ring: MeshInstance3D = null
+const ShotTelegraph = preload("res://scripts/visual/ShotTelegraph.gd")
+
+var _telegraph: Node3D
+var _aim_direction := Vector2.ZERO
 
 func _init() -> void:
 	max_hp = 85
@@ -22,23 +25,33 @@ func _build_mesh() -> void:
 	base.material_override = HeroRigScript.make_toon_mat(Color(0.94, 0.95, 0.98))
 	add_child(base)
 
-	_telegraph_ring = MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.28
-	tm.outer_radius = 0.36
-	_telegraph_ring.mesh = tm
-	_telegraph_ring.rotation_degrees = Vector3(90, 0, 0)
-	_telegraph_ring.material_override = HeroRigScript.make_toon_mat(Color(1.0, 0.82, 0.30), Color(1.0, 0.82, 0.30), 2.0)
-	_telegraph_ring.visible = false
-	add_child(_telegraph_ring)
+	var lens := MeshInstance3D.new()
+	var barrel := BoxMesh.new()
+	barrel.size = Vector3(0.66, 0.15, 0.24)
+	lens.mesh = barrel
+	lens.position = Vector3(0, 0.13, 0.12)
+	lens.material_override = HeroRigScript.make_toon_mat(Color(0.06, 0.15, 0.34))
+	add_child(lens)
+
+	_telegraph = ShotTelegraph.new()
+	add_child(_telegraph)
 
 func _physics_process(delta: float) -> void:
 	_clock -= delta
-	if _telegraph_ring != null:
-		_telegraph_ring.visible = _clock > 0.0 and _clock <= telegraph_time
-	if _clock <= 0.0:
-		_clock = fire_interval
-		var p := _find_player()
-		if p != null:
-			var d := Vector2(p.global_position.x - global_position.x, (p.global_position.y + 0.45) - global_position.y).normalized()
-			_fire_projectile(d, 2.6, 12, Color(1.0, 0.78, 0.35))
+	if _clock > telegraph_time:
+		return
+	if _aim_direction == Vector2.ZERO:
+		var player := _find_player()
+		if player != null:
+			var offset := player.global_position - global_position
+			_aim_direction = Vector2(offset.x, offset.y + 0.45).normalized()
+	if _clock > 0.0:
+		if _telegraph != null and _aim_direction != Vector2.ZERO:
+			_telegraph.aim(_aim_direction, 1.0 - _clock / telegraph_time)
+		return
+	if _aim_direction != Vector2.ZERO:
+		_fire_projectile(_aim_direction, 2.6, 12, Color(1.0, 0.78, 0.35))
+	_aim_direction = Vector2.ZERO
+	_clock = fire_interval
+	if _telegraph != null:
+		_telegraph.hide()

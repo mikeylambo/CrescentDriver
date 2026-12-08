@@ -4,6 +4,9 @@ extends "res://scripts/enemies/EnemyBase.gd"
 ## Phase 1: Telegraphed electric-blue volleys + visible front mirror barrier.
 ## Phase 2 (<= 50% HP): 0.85s aura telegraph, faster 5-shot spreads, aerial dives, + 2 grounded Chaser adds.
 
+const ShotTelegraph = preload("res://scripts/visual/ShotTelegraph.gd")
+const VOLLEY_WINDUP := 0.48
+
 const ChaserScript = preload("res://scripts/enemies/EnemyChaser.gd")
 
 signal phase_changed(new_phase: int)
@@ -18,6 +21,9 @@ var _phase_telegraph_timer: float = 0.0
 var _spawned_adds: Array[Node] = []
 var _shield_mesh: MeshInstance3D = null
 var _visual_root: Node3D = null
+var _telegraph: Node3D
+var _phase_aura: MeshInstance3D
+var _aim_direction := Vector2.ZERO
 
 func _init() -> void:
 	max_hp = 480
@@ -69,6 +75,19 @@ func _build_mesh() -> void:
 	_shield_mesh.material_override = HeroRigScript.make_toon_mat(Color(0.0, 0.60, 1.0), Color(0.0, 0.75, 1.0), 1.8)
 	_visual_root.add_child(_shield_mesh)
 
+	_telegraph = ShotTelegraph.new()
+	add_child(_telegraph)
+
+	_phase_aura = MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.65
+	ring.outer_radius = 0.72
+	_phase_aura.mesh = ring
+	_phase_aura.rotation_degrees.x = 90
+	_phase_aura.material_override = mat_cyan
+	_phase_aura.hide()
+	add_child(_phase_aura)
+
 func reset_encounter() -> void:
 	hp = max_hp
 	phase = 1
@@ -77,6 +96,9 @@ func reset_encounter() -> void:
 	_phase_telegraph_timer = 0.0
 	stagger_timer = 0.0
 	shield_dir_x = -1.0
+	_cancel_windup()
+	if _phase_aura != null:
+		_phase_aura.hide()
 	if _shield_mesh != null:
 		_shield_mesh.visible = true
 	if is_inside_tree():
@@ -103,6 +125,11 @@ func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radia
 	if phase == 1 and hp > 0 and hp <= max_hp / 2:
 		phase = 2
 		_phase_telegraph_timer = 0.85
+		_volley_timer = 0.95
+		_cancel_windup()
+		if _phase_aura != null:
+			_phase_aura.scale = Vector3.ONE
+			_phase_aura.show()
 		shield_dir_x = 0.0
 		if _shield_mesh != null:
 			_shield_mesh.visible = false
@@ -130,42 +157,65 @@ func _spawn_phase2_adds() -> void:
 	for ox in [-2.2, 2.2]:
 		var ch := ChaserScript.new()
 		ch.add_to_group("transient_entities")
+		ch.position = get_parent().to_local(Vector3(home_pos.x + ox, 0.4, 0.0))
 		get_parent().add_child(ch)
-		ch.global_position = Vector3(home_pos.x + ox, 0.4, 0.0)
 		_spawned_adds.append(ch)
+
+func _cancel_windup() -> void:
+	_aim_direction = Vector2.ZERO
+	if _telegraph != null:
+		_telegraph.hide()
+
+func on_parried(player_pos: Vector3) -> void:
+	super.on_parried(player_pos)
+	_cancel_windup()
+	_volley_timer = maxf(_volley_timer, VOLLEY_WINDUP + 0.15)
 
 func _physics_process(delta: float) -> void:
 	if stagger_timer > 0.0:
 		stagger_timer = maxf(0.0, stagger_timer - delta)
 		return
-	_clock += delta
 	if _phase_telegraph_timer > 0.0:
 		_phase_telegraph_timer = maxf(0.0, _phase_telegraph_timer - delta)
+		if _phase_aura != null:
+			_phase_aura.scale = Vector3.ONE * lerpf(1.8, 1.0, _phase_telegraph_timer / 0.85)
+			_phase_aura.visible = _phase_telegraph_timer > 0.0
 		return
-	var spd := 1.35 if phase == 2 else 0.75
-	global_position.x = home_pos.x + sin(_clock * spd) * 1.6
+
+	_clock += delta
+	var speed := 1.35 if phase == 2 else 0.75
+	global_position.x = home_pos.x + sin(_clock * speed) * 1.6
 	global_position.y = home_pos.y + sin(_clock * 1.15) * 0.9
 	global_position.z = 0.0
 
-	var p := _find_player()
-	if p != null:
-		var dir_to_p := signf(p.global_position.x - global_position.x)
-		if dir_to_p != 0.0:
-			if phase == 1:
-				shield_dir_x = dir_to_p
-			if _visual_root != null:
-				_visual_root.scale.x = -dir_to_p
-		var dist := Vector2(global_position.x - p.global_position.x, global_position.y - (p.global_position.y + 0.46)).length()
-		if dist < hit_radius + 0.30:
-			p.receive_hit("melee", contact_damage, self)
+	var player := _find_player()
+	if player == null:
+		_cancel_windup()
+		return
+	var offset := player.global_position - global_position
+	var toward_player := Vector2(offset.x, offset.y + 0.46)
+	if _aim_direction == Vector2.ZERO and not is_zero_approx(toward_player.x):
+		var facing := signf(toward_player.x)
+		if phase == 1:
+			shield_dir_x = facing
+		if _visual_root != null:
+			_visual_root.scale.x = -facing
+	if toward_player.length() < hit_radius + 0.30:
+		player.receive_hit("melee", contact_damage, self)
 
 	_volley_timer -= delta
-	if _volley_timer <= 0.0 and p != null:
-		var angles: Array[float] = [-0.4, -0.2, 0.0, 0.2, 0.4] if phase == 2 else [-0.24, 0.0, 0.24]
-		var base_dir := Vector2(p.global_position.x - global_position.x, (p.global_position.y + 0.45) - global_position.y).normalized()
-		var base_ang := atan2(base_dir.y, base_dir.x)
-		var p_spd := 3.1 if phase == 2 else 2.5
-		for a in angles:
-			var ang := base_ang + a
-			_fire_projectile(Vector2(cos(ang), sin(ang)), p_spd, 14, Color(0.0, 0.68, 1.0))
-		_volley_timer = 1.35 if phase == 2 else 2.10
+	if _volley_timer > VOLLEY_WINDUP:
+		return
+	if _aim_direction == Vector2.ZERO:
+		_aim_direction = toward_player.normalized()
+	if _volley_timer > 0.0:
+		if _telegraph != null and _aim_direction != Vector2.ZERO:
+			_telegraph.aim(_aim_direction, 1.0 - _volley_timer / VOLLEY_WINDUP)
+		return
+
+	var angles: Array[float] = [-0.4, -0.2, 0.0, 0.2, 0.4] if phase == 2 else [-0.24, 0.0, 0.24]
+	var projectile_speed := 3.1 if phase == 2 else 2.5
+	for angle in angles:
+		_fire_projectile(_aim_direction.rotated(angle), projectile_speed, 14, Color(0.0, 0.68, 1.0))
+	_cancel_windup()
+	_volley_timer = 1.35 if phase == 2 else 2.10

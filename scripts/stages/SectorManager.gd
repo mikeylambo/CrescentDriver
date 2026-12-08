@@ -131,8 +131,8 @@ func load_sector(index: int) -> void:
 				_dialogue.show_custom("SUNRAIL ASCENT", "Follow the amber decks. Parry the Lancer's shot back across the gap.", 3.5)
 		3: # Kanon's Deck — 2-phase boss duel
 			var kanon: Node3D = KanonScene.instantiate()
-			_active_entities.add_child(kanon)
 			kanon.position = Vector3(3.6, 1.8, 0.0)
+			_active_entities.add_child(kanon)
 			if kanon.has_signal("hp_changed") and hud != null:
 				kanon.hp_changed.connect(func(hp: int, mhp: int): hud.show_boss("KANON — SUNLINE SKYWAY", hp, mhp))
 			if kanon.has_signal("phase_changed"):
