@@ -29,10 +29,10 @@ func _ready() -> void:
 func _build_ui() -> void:
 	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.anchor_left = 0.16
-	_panel.anchor_right = 0.84
-	_panel.anchor_top = 0.80
-	_panel.anchor_bottom = 0.94
+	_panel.anchor_left = 0.40
+	_panel.anchor_right = 0.76
+	_panel.anchor_top = 0.03
+	_panel.anchor_bottom = 0.17
 	var vb := VBoxContainer.new()
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speaker_lbl = Label.new()

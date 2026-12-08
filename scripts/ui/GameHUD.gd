@@ -232,11 +232,15 @@ func _on_rule_changed(new_rule: String) -> void:
 	_refresh_status_label()
 
 func _on_cast_rejected(reason: String) -> void:
+	if _panels != null:
+		_panels.notify_rejected(reason)
 	if reason == "insufficient_energy":
 		_last_status = "LOW ENERGY · Timed Parry to refuel!"
 		_refresh_status_label()
 
 func _on_cast(shape_data: Dictionary, is_fresh: bool) -> void:
+	if _panels != null:
+		_panels.notify_cast(shape_data, is_fresh)
 	var tag := "FRESH INK" if is_fresh else "QUICK"
 	var mode_str := "RAW" if shape_data.get("is_raw", false) else "HYBRID"
 	_last_status = "%s · %s (%s)" % [mode_str, str(shape_data.get("name", "Ready")), tag]

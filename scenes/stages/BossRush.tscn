@@ -36,9 +36,12 @@ shader_parameter/shadow_tint = Color(0.42, 0.56, 0.80, 1)
 
 [sub_resource type="ShaderMaterial" id="Mat_wall"]
 shader = ExtResource("6_toon")
-shader_parameter/albedo_color = Color(0.0, 0.55, 1.0, 1)
+shader_parameter/albedo_color = Color(1, 1, 1, 1)
 shader_parameter/emission_color = Color(0.0, 0.72, 1.0, 1)
-shader_parameter/emission_strength = 0.9
+shader_parameter/emission_strength = 0.12
+shader_parameter/deck = true
+shader_parameter/deck_texture = ExtResource("deck_tex")
+shader_parameter/use_deck_texture = true
 
 [sub_resource type="BoxShape3D" id="BoxShape_deck"]
 size = Vector3(17.2, 0.6, 2)

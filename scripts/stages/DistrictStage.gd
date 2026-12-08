@@ -12,6 +12,7 @@ const BumperScript = preload("res://scripts/enemies/EnemyBumper.gd")
 const DrafterScript = preload("res://scripts/enemies/EnemyDrafter.gd")
 const PatternTrackerScript = preload("res://scripts/boss/PatternTracker.gd")
 const ParallaxScript = preload("res://scripts/visual/ParallaxBackdrop.gd")
+const HeroRigScript = preload("res://scripts/visual/HeroRigSetup.gd")
 const DialogueScript = preload("res://scripts/ui/DialogueBanner.gd")
 const PauseMenuScript = preload("res://scripts/ui/PauseMenu.gd")
 const RunMetricsScript = preload("res://scripts/combat/RunMetrics.gd")
@@ -109,11 +110,14 @@ func _ensure_reflector_walls() -> void:
 		var bm := BoxMesh.new()
 		bm.size = Vector3(0.4, 5.5, 1.4)
 		mi.mesh = bm
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = accent
-		mat.emission_enabled = true
-		mat.emission = accent
-		mat.emission_energy_multiplier = 0.85
+		# Walls read as architecture, not light sources: district surface + accent lip, low glow.
+		var mat := HeroRigScript.make_toon_mat(Color.WHITE, accent, 0.12)
+		mat.set_shader_parameter("deck", true)
+		mat.set_shader_parameter("deck_trim", accent)
+		var surf := "res://assets/textures/stage-surfaces/%s.png" % {"pendulum": "03-pendulum-brass", "canopy": "04-canopy-wood-leaf"}.get(district_id, "05-keystone-violet-stone")
+		if ResourceLoader.exists(surf):
+			mat.set_shader_parameter("deck_texture", load(surf))
+			mat.set_shader_parameter("use_deck_texture", true)
 		mi.material_override = mat
 		wall.add_child(mi)
 		add_child(wall)

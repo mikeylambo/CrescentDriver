@@ -40,6 +40,19 @@ var _boss_chip := 0.0
 var _boss_chip_hold := 0.0
 var _boss_shake := 0.0
 
+# Shape indicator (docs/refs/hud-production/ui/01-shape-drawing.png, cut into shape/)
+const SHAPE_ART := ART + "shape/"
+const SHAPE_ICONS := ["idle", "drawing", "line", "crescent", "circle", "fresh_ink", "quick_cast", "raw", "low_energy"]
+var shape_icons := {}
+var _card_state := "idle"   # icon key
+var _card_title := "READY"
+var _card_queue: Array = []   # [{icon,title,time}]
+var _card_timer := 0.0
+var _card_pop := 0.0
+var _card_shake := 0.0
+var _card_gold := 0.0
+var _was_drawing := false
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -53,6 +66,12 @@ func _ready() -> void:
 	if ResourceLoader.exists(PORTRAIT_PATH):
 		portrait = load(PORTRAIT_PATH)
 	_font = make_font(800, 88)
+	if ResourceLoader.exists(SHAPE_ART + "card_blank.png"):
+		tex["card_blank"] = load(SHAPE_ART + "card_blank.png")
+	for k in SHAPE_ICONS:
+		var p: String = SHAPE_ART + "icon_" + k + ".png"
+		if ResourceLoader.exists(p):
+			shape_icons[k] = load(p)
 	for i in SEGMENTS:
 		_hp_segs.append({"lit": true, "pop": 0.0, "brk": 0.0})
 		_en_segs.append({"lit": true, "pop": 0.0, "brk": 0.0})
@@ -86,6 +105,7 @@ func _process(dt: float) -> void:
 		_step_segments(_en_segs, _ratio(hud.get("energy_bar")), dt)
 		_step_rings(int(hud.get("air_boosts_shown")), dt)
 		_step_boss(dt)
+		_step_card(dt)
 	queue_redraw()
 
 func _step_segments(segs: Array, ratio: float, dt: float) -> void:
@@ -136,6 +156,111 @@ func _step_boss(dt: float) -> void:
 	if _boss_chip_hold <= 0.0:
 		_boss_chip = maxf(_boss_shown, _boss_chip - dt * 0.6)
 
+## Called by GameHUD on cast_executed: shape result first, then the Fresh Ink / Quick-Cast verdict.
+func notify_cast(shape: Dictionary, is_fresh: bool) -> void:
+	var raw := bool(shape.get("is_raw", false))
+	var kind := str(shape.get("type", "none"))
+	var icon: String = "raw" if raw else ({"line": "line", "arch": "crescent", "circle": "circle"}.get(kind, "line"))
+	var title: String = "RAW" if raw else ({"line": "LINE", "arch": "CRESCENT", "circle": "CIRCLE"}.get(kind, "CAST"))
+	_card_queue = [{"icon": icon, "title": title, "time": 0.55}]
+	if is_fresh:
+		_card_queue.append({"icon": "fresh_ink", "title": "FRESH INK", "time": 0.9, "gold": true})
+	else:
+		_card_queue.append({"icon": "quick_cast", "title": "QUICK-CAST", "time": 0.7})
+	_next_card()
+
+func notify_rejected(reason: String) -> void:
+	if reason == "insufficient_energy":
+		_card_queue = [{"icon": "low_energy", "title": "LOW ENERGY", "time": 1.1}]
+		_next_card()
+		_card_shake = 1.0
+
+func _next_card() -> void:
+	if _card_queue.is_empty():
+		_card_timer = 0.0
+		return
+	var c: Dictionary = _card_queue.pop_front()
+	_card_state = c.icon
+	_card_title = c.title
+	_card_timer = c.time
+	_card_pop = 1.0
+	_card_gold = 1.0 if c.get("gold", false) else 0.0
+
+func _player() -> Node:
+	return hud.get("bound_player") if hud != null else null
+
+func _step_card(dt: float) -> void:
+	_card_pop = maxf(0.0, _card_pop - dt * 5.0)
+	_card_shake = maxf(0.0, _card_shake - dt * 3.0)
+	_card_gold = maxf(0.0, _card_gold - dt * 1.2)
+	var p := _player()
+	var drawing := p != null and bool(p.get("is_drawing"))
+	if drawing and not _was_drawing:
+		_card_queue.clear()
+		_card_timer = 0.0
+		_card_pop = 1.0
+	_was_drawing = drawing
+	if drawing:
+		_card_state = "drawing"
+		_card_title = "DRAWING"
+		return
+	if _card_timer > 0.0:
+		_card_timer -= dt
+		if _card_timer <= 0.0:
+			_next_card()
+		return
+	var en := _ratio(hud.get("energy_bar"))
+	_card_state = "low_energy" if en < 0.15 else "idle"
+	_card_title = "LOW ENERGY" if en < 0.15 else "READY"
+
+func _mode_text() -> String:
+	var gs := get_node_or_null("/root/GameState")
+	return str(gs.get("mode")).to_upper() if gs != null and gs.get("mode") != null else "HYBRID"
+
+func _draw_shape_card(o: Vector2) -> void:
+	if not tex.has("card_blank"):
+		return
+	var k := 0.5
+	var size := Vector2(688, 202) * k
+	var s := 1.0 + 0.08 * _card_pop
+	var shake := Vector2(sin(_t * 70.0), 0.0) * 5.0 * _card_shake
+	var c := o + shake
+	var r := Rect2(c + size * (1.0 - s) * 0.5, size * s)
+	draw_set_transform(r.position, 0.0, Vector2(s, s) * k)
+	_tex("card_blank", Rect2(Vector2.ZERO, Vector2(688, 202)))
+	# Icon well (source px 86,32 → 249,166)
+	var well := Rect2(Vector2(86, 32), Vector2(163, 134))
+	var p := _player()
+	if _card_state == "drawing" and p != null and (p.get("stroke_points") as PackedVector2Array).size() > 1:
+		_draw_live_stroke(p.get("stroke_points"), well)
+	elif shape_icons.has(_card_state):
+		var flash := Color(1, 1, 1).lerp(Color(2.2, 2.2, 2.2), _card_pop * 0.6)
+		draw_texture_rect(shape_icons[_card_state], well, false, flash)
+	if _card_gold > 0.0:
+		draw_rect(well.grow(-2), Color(1.0, 0.78, 0.2, 0.35 * _card_gold), false, 6.0)
+	var title_col := PEARL.lerp(Color(1.0, 0.82, 0.25), clampf(_card_gold * 2.0, 0.0, 1.0)) if _card_state != "low_energy" else RED.lightened(0.25)
+	_text(Vector2(278, 84), _card_title, 50, title_col, 10)
+	var mode := _mode_text()
+	_text(Vector2(338, 142), mode, 30, INK, 0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_live_stroke(pts: PackedVector2Array, well: Rect2) -> void:
+	var lo := pts[0]
+	var hi := pts[0]
+	for q in pts:
+		lo = Vector2(minf(lo.x, q.x), minf(lo.y, q.y))
+		hi = Vector2(maxf(hi.x, q.x), maxf(hi.y, q.y))
+	var span := maxf(maxf(hi.x - lo.x, hi.y - lo.y), 0.001)
+	var inner := well.grow(-18.0)
+	var sc := minf(inner.size.x, inner.size.y) / span
+	var mid := (lo + hi) * 0.5
+	var out := PackedVector2Array()
+	for q in pts:
+		out.append(inner.get_center() + (q - mid) * sc)
+	draw_polyline(out, Color(CYAN.r, CYAN.g, CYAN.b, 0.35), 14.0, true)
+	draw_polyline(out, CYAN, 6.0, true)
+	draw_circle(out[out.size() - 1], 7.0, PEARL)
+
 # ---------------------------------------------------------------- drawing
 
 func _tex(k: String, rect: Rect2, mod: Color = Color.WHITE) -> void:
@@ -153,6 +278,7 @@ func _draw() -> void:
 	var slide := ease(_intro, -2.4)
 	var shake := Vector2(sin(_t * 90.0), cos(_t * 77.0)) * 5.0 * _shake * _shake
 	_draw_player_panel(Vector2(lerpf(-520.0, 14.0, slide), 12.0) + shake)
+	_draw_shape_card(Vector2(lerpf(-520.0, 18.0, ease(clampf(_intro * 1.3 - 0.3, 0.0, 1.0), -2.4)), 124.0))
 	if _boss_visible:
 		_draw_boss_bar()
 
@@ -238,5 +364,20 @@ func _draw_boss_bar() -> void:
 		var flash := Color(1.6, 1.6, 1.6) if _boss_shake > 0.6 else Color.WHITE
 		_tex("boss-bar-fill-gold", Rect2(Vector2(cx, cy), Vector2(cw * _boss_shown, ch)), flash)
 	var name_label: Label = hud.get("boss_name_label")
-	var title := name_label.text.split(" — ")[0] if name_label != null else "BOSS"
-	_text(Vector2(o.x + w * 0.022, o.y + h * 0.68), title, int(h * 0.42), PEARL, 6)
+	var title := boss_short_name(name_label.text if name_label != null else "BOSS")
+	var fs := int(h * 0.42)
+	var max_w := w * 0.17
+	var tw := _font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if tw > max_w:
+		fs = int(fs * max_w / tw)
+	_text(Vector2(o.x + w * 0.022, o.y + h * 0.68), title, fs, PEARL, 6)
+
+## "KANON — SUNLINE SKYWAY" / "ROUND 1/4 · KANON (SUNLINE)" -> "KANON"
+static func boss_short_name(full: String) -> String:
+	var s := full.split(" — ")[0]
+	var parts := s.split(" · ")
+	s = parts[parts.size() - 1]
+	var paren := s.find(" (")
+	if paren > 0:
+		s = s.substr(0, paren)
+	return s.strip_edges()
