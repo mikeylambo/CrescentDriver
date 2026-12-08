@@ -79,6 +79,7 @@ func _ensure_extra_hud() -> void:
 		_style_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_style_badge.modulate = Color(0.45, 0.92, 1.0)
 		_style_badge.text = "STYLE · C"
+		_style_badge.self_modulate.a = 0.0
 		root.add_child(_style_badge)
 
 	if _glyph_label == null:
@@ -108,6 +109,10 @@ func _ensure_extra_hud() -> void:
 			top_left.modulate.a = 0.0
 		if boss_box != null:
 			boss_box.modulate.a = 0.0
+		# Rule badge, style rank and shape card replace these text readouts (text kept for tests/data).
+		var bl := root.get_node_or_null("BottomLeft") as CanvasItem
+		if bl != null:
+			bl.modulate.a = 0.0
 
 	if boss_box != null and boss_bar != null and _boss_lag_bar == null:
 		_boss_lag_bar = ProgressBar.new()

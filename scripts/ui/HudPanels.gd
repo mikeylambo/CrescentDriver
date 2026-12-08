@@ -53,6 +53,17 @@ var _card_shake := 0.0
 var _card_gold := 0.0
 var _was_drawing := false
 
+# Combat status (docs/refs/hud-production/ui/02-combat-status.png, cut into status/)
+const STATUS_ART := ART + "status/"
+const RANK_KEYS := {"C": "rank_c", "B": "rank_b", "A": "rank_a", "S": "rank_s", "CRESCENT": "rank_crescent"}
+const RANK_ORDER := ["C", "B", "A", "S", "CRESCENT"]
+var _rule_shown := ""
+var _rule_flip := 0.0
+var _rank_shown := ""
+var _rank_pop := 0.0
+var _rank_drop := 0.0
+var _prompt_t := 0.0
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -68,6 +79,10 @@ func _ready() -> void:
 	_font = make_font(800, 88)
 	if ResourceLoader.exists(SHAPE_ART + "card_blank.png"):
 		tex["card_blank"] = load(SHAPE_ART + "card_blank.png")
+	for k in ["rule_standard", "rule_ricochet", "rule_afterimage", "rule_split", "rank_c", "rank_b",
+			"rank_a", "rank_s", "rank_crescent", "prompt_low_energy", "prompt_parry"]:
+		if ResourceLoader.exists(STATUS_ART + k + ".png"):
+			tex[k] = load(STATUS_ART + k + ".png")
 	for k in SHAPE_ICONS:
 		var p: String = SHAPE_ART + "icon_" + k + ".png"
 		if ResourceLoader.exists(p):
@@ -106,6 +121,7 @@ func _process(dt: float) -> void:
 		_step_rings(int(hud.get("air_boosts_shown")), dt)
 		_step_boss(dt)
 		_step_card(dt)
+		_step_status(dt)
 	queue_redraw()
 
 func _step_segments(segs: Array, ratio: float, dt: float) -> void:
@@ -171,6 +187,7 @@ func notify_cast(shape: Dictionary, is_fresh: bool) -> void:
 
 func notify_rejected(reason: String) -> void:
 	if reason == "insufficient_energy":
+		_prompt_t = 2.0
 		_card_queue = [{"icon": "low_energy", "title": "LOW ENERGY", "time": 1.1}]
 		_next_card()
 		_card_shake = 1.0
@@ -261,6 +278,66 @@ func _draw_live_stroke(pts: PackedVector2Array, well: Rect2) -> void:
 	draw_polyline(out, CYAN, 6.0, true)
 	draw_circle(out[out.size() - 1], 7.0, PEARL)
 
+func _step_status(dt: float) -> void:
+	var rule := str(hud.get("_current_rule"))
+	if rule != _rule_shown:
+		if _rule_shown != "":
+			_rule_flip = 1.0
+		_rule_shown = rule
+	_rule_flip = maxf(0.0, _rule_flip - dt * 3.0)
+	var rank := str(hud.get("style_rank"))
+	if rank != _rank_shown:
+		if _rank_shown != "":
+			if RANK_ORDER.find(rank) > RANK_ORDER.find(_rank_shown):
+				_rank_pop = 1.0
+			else:
+				_rank_drop = 1.0
+		_rank_shown = rank
+	_rank_pop = maxf(0.0, _rank_pop - dt * 2.2)
+	_rank_drop = maxf(0.0, _rank_drop - dt * 2.5)
+	_prompt_t = maxf(0.0, _prompt_t - dt)
+
+func _draw_badge(key: String, center: Vector2, height: float, scale_xy: Vector2 = Vector2.ONE, mod: Color = Color.WHITE) -> void:
+	if not tex.has(key):
+		return
+	var tx: Texture2D = tex[key]
+	var sz := Vector2(tx.get_width() * height / tx.get_height(), height) * scale_xy
+	draw_texture_rect(tx, Rect2(center - sz * 0.5, sz), false, mod)
+
+func _draw_status(vp: Vector2) -> void:
+	# Rule badge: beside the shape card; flips (squash) + flashes on change
+	var flip := 1.0 - 0.9 * sin(_rule_flip * PI)
+	var rmod := Color.WHITE.lerp(Color(2.0, 2.0, 2.0), _rule_flip * 0.7)
+	var rtx: Texture2D = tex.get("rule_" + _rule_shown)
+	var rw := (rtx.get_width() * 50.0 / rtx.get_height()) if rtx != null else 150.0
+	_draw_badge("rule_" + _rule_shown, Vector2(lerpf(-200.0, 26.0 + rw * 0.5, ease(clampf(_intro * 1.3 - 0.4, 0.0, 1.0), -2.4)), 254.0), 50.0, Vector2(1.0, flip), rmod)
+	# Style rank: top-right; pops + flashes on rank up, shrinks on drop, CRESCENT shimmers
+	var key: String = RANK_KEYS.get(_rank_shown, "rank_c")
+	var s := 1.0 + 0.45 * ease(_rank_pop, 2.0) - 0.15 * _rank_drop
+	var mod := Color.WHITE.lerp(Color(2.4, 2.4, 2.4), _rank_pop * 0.8)
+	if _rank_shown == "CRESCENT":
+		var sh := 0.5 + 0.5 * sin(_t * 6.0)
+		mod = mod * Color(1.0 + 0.25 * sh, 1.0 + 0.2 * sh, 1.0)
+	var h := 56.0
+	var tx: Texture2D = tex.get(key)
+	var w := (tx.get_width() * h / tx.get_height()) if tx != null else 120.0
+	_draw_badge(key, Vector2(vp.x - 20.0 - w * 0.5, 84.0), h, Vector2(s, s), mod)
+	# Style meter: progress inside the current tier, drains with style decay
+	var pts := float(hud.get("style_points"))
+	var tiers := [0.0, 22.0, 44.0, 68.0, 92.0, 120.0]
+	var ti := clampi(RANK_ORDER.find(_rank_shown), 0, 4)
+	var frac := clampf((pts - tiers[ti]) / (tiers[ti + 1] - tiers[ti]), 0.0, 1.0)
+	var mx := vp.x - 20.0 - w
+	draw_rect(Rect2(Vector2(mx + 12, 116), Vector2(w - 24, 4)), Color(0.05, 0.1, 0.2, 0.8))
+	draw_rect(Rect2(Vector2(mx + 12, 116), Vector2((w - 24) * frac, 4)), CYAN if _rank_shown != "CRESCENT" else Color(1.0, 0.82, 0.3))
+	# Refuel prompt: LOW ENERGY, then PARRY TO REFUEL, above the play lane
+	if _prompt_t > 0.0:
+		var a := clampf(_prompt_t * 3.0, 0.0, 1.0) * clampf((2.0 - _prompt_t) * 6.0, 0.0, 1.0)
+		var bob := sin(_t * 5.0) * 3.0
+		var pk := "prompt_low_energy" if _prompt_t > 1.4 else "prompt_parry"
+		var ps := 1.0 + 0.12 * clampf((_prompt_t - 1.25) * 6.0, 0.0, 1.0) if pk == "prompt_parry" else 1.0
+		_draw_badge(pk, Vector2(vp.x * 0.5, vp.y * 0.64 + bob), 52.0, Vector2(ps, ps), Color(1, 1, 1, a))
+
 # ---------------------------------------------------------------- drawing
 
 func _tex(k: String, rect: Rect2, mod: Color = Color.WHITE) -> void:
@@ -281,6 +358,7 @@ func _draw() -> void:
 	_draw_shape_card(Vector2(lerpf(-520.0, 18.0, ease(clampf(_intro * 1.3 - 0.3, 0.0, 1.0), -2.4)), 124.0))
 	if _boss_visible:
 		_draw_boss_bar()
+	_draw_status(get_viewport_rect().size)
 
 func _draw_player_panel(o: Vector2) -> void:
 	_tex("player-panel-frame", Rect2(o, Vector2(480, 110)))
