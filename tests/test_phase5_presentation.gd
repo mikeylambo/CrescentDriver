@@ -76,7 +76,7 @@ func _test_parallax_and_hero_hotswap(r) -> void:
 	var pb = load("res://scripts/visual/ParallaxBackdrop.gd").new()
 	pb._ready()
 	pb.brighten_for_dawn()
-	r.assert_true(pb._mat != null and pb._mat.albedo_color.r > 0.9, "ParallaxBackdrop brightens cleanly for dawn")
+	r.assert_true(pb._mat != null and (pb._mat.get_shader_parameter("tint") as Color).r > 0.9, "ParallaxBackdrop brightens cleanly for dawn")
 	pb.free()
 
 	var rig = load("res://scripts/visual/HeroRigSetup.gd").new()

@@ -15,6 +15,7 @@ var _flashes_chk: CheckButton = null
 var _shake_chk: CheckButton = null
 var _haptics_chk: CheckButton = null
 var _cb_chk: CheckButton = null
+var _calm_chk: CheckButton = null
 var _inf_energy_chk: CheckButton = null
 var _mode_btn: Button = null
 var _diff_btn: Button = null
@@ -168,6 +169,11 @@ func _build_ui() -> void:
 	_haptics_chk.toggled.connect(func(v: bool): _set_gs_prop("haptics_enabled", v))
 	vb.add_child(_haptics_chk)
 
+	_calm_chk = CheckButton.new()
+	_calm_chk.text = "Calm Backdrop (play layer pops)"
+	_calm_chk.toggled.connect(func(v: bool): _set_gs_prop("calm_backdrop", v))
+	vb.add_child(_calm_chk)
+
 	_cb_chk = CheckButton.new()
 	_cb_chk.text = "Colorblind Telegraph Shapes"
 	_cb_chk.toggled.connect(func(v: bool): _set_gs_prop("colorblind_shapes", v))
@@ -233,6 +239,8 @@ func _sync_from_state() -> void:
 		_haptics_chk.set_pressed_no_signal(bool(gs.haptics_enabled))
 	if _cb_chk != null and "colorblind_shapes" in gs:
 		_cb_chk.set_pressed_no_signal(bool(gs.colorblind_shapes))
+	if _calm_chk != null and "calm_backdrop" in gs:
+		_calm_chk.set_pressed_no_signal(bool(gs.calm_backdrop))
 	if _inf_energy_chk != null:
 		_inf_energy_chk.set_pressed_no_signal(bool(gs.infinite_energy))
 	if _diff_btn != null and "difficulty" in gs:

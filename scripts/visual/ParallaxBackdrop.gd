@@ -11,7 +11,9 @@ extends Node3D
 @export var quad_size: Vector2 = Vector2(36.0, 18.0)
 
 var _quad: MeshInstance3D = null
-var _mat: StandardMaterial3D = null
+var _mat: ShaderMaterial = null
+var _calm: float = -1.0
+const BACKDROP_SHADER := preload("res://scripts/visual/Backdrop.gdshader")
 var _base_x: float = 0.0
 
 func _ready() -> void:
@@ -39,10 +41,11 @@ func _build_backdrop() -> void:
 	qm.size = quad_size
 	_quad.mesh = qm
 	_quad.position = Vector3(0.0, 2.8, parallax_depth)
-	_mat = StandardMaterial3D.new()
-	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_mat.albedo_color = twilight_tint
+	_mat = ShaderMaterial.new()
+	_mat.shader = BACKDROP_SHADER
+	_mat.set_shader_parameter("tint", twilight_tint)
+	_mat.set_shader_parameter("use_texture", false)
+	_apply_calm(true)
 	_quad.material_override = _mat
 	add_child(_quad)
 	_apply_texture_and_tint()
@@ -50,7 +53,7 @@ func _build_backdrop() -> void:
 func _apply_texture_and_tint() -> void:
 	if _mat == null:
 		return
-	_mat.albedo_color = twilight_tint
+	_mat.set_shader_parameter("tint", twilight_tint)
 	if texture_path != "":
 		var loaded_tex: Texture2D = null
 		if ResourceLoader.exists(texture_path):
@@ -64,15 +67,34 @@ func _apply_texture_and_tint() -> void:
 				if img != null and not img.is_empty():
 					loaded_tex = ImageTexture.create_from_image(img)
 		if loaded_tex != null:
-			_mat.albedo_texture = loaded_tex
+			_mat.set_shader_parameter("albedo_texture", loaded_tex)
+			_mat.set_shader_parameter("use_texture", true)
 	if _quad != null:
 		_quad.position.z = parallax_depth
 
 func brighten_for_dawn() -> void:
 	if _mat != null:
 		# Semi-translucent warm dawn glaze so ProceduralSkyMaterial's golden sky shines cleanly behind the silhouette
-		_mat.albedo_color = Color(1.0, 0.96, 0.88, 0.42)
+		_mat.set_shader_parameter("tint", Color(1.0, 0.96, 0.88, 0.42))
 
 func update_parallax(camera_x: float) -> void:
 	if _quad != null:
 		_quad.position.x = _base_x + camera_x * 0.35
+
+## Settings → "Calm Backdrop" (GameState.calm_backdrop). Eases in/out so toggling mid-run is smooth.
+static func calm_enabled() -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return true
+	var gs := tree.root.get_node_or_null("GameState")
+	return gs == null or not ("calm_backdrop" in gs) or bool(gs.calm_backdrop)
+
+func _apply_calm(snap: bool, delta: float = 0.0) -> void:
+	if _mat == null:
+		return
+	var target := 1.0 if calm_enabled() else 0.0
+	_calm = target if snap or _calm < 0.0 else move_toward(_calm, target, delta * 4.0)
+	_mat.set_shader_parameter("calm", _calm)
+
+func _process(delta: float) -> void:
+	_apply_calm(false, delta)

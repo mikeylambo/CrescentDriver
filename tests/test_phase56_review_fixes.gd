@@ -12,9 +12,9 @@ func run(r) -> void:
 	# 2. ParallaxBackdrop loads raw PNG/JPG via Image.load_from_file fallback even without .import
 	var pb = load("res://scripts/visual/ParallaxBackdrop.gd").new()
 	pb._ready()
-	r.assert_true(pb._mat != null and pb._mat.albedo_texture != null, "ParallaxBackdrop loads texture via Image fallback without .import")
+	r.assert_true(pb._mat != null and pb._mat.get_shader_parameter("albedo_texture") != null, "ParallaxBackdrop loads texture via Image fallback without .import")
 	pb.brighten_for_dawn()
-	r.assert_true(pb._mat.albedo_color.a < 0.6, "ParallaxBackdrop dawn glaze allows ProceduralSkyMaterial to shine through")
+	r.assert_true((pb._mat.get_shader_parameter("tint") as Color).a < 0.6, "ParallaxBackdrop dawn glaze allows ProceduralSkyMaterial to shine through")
 	pb.free()
 
 	# 3. RunMetrics.format_time never overflows to 00:60.00
