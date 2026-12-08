@@ -1,4 +1,5 @@
 extends "res://scripts/enemies/EnemyBase.gd"
+const Art = preload("res://scripts/enemies/EnemyArt.gd")
 
 ## Chaser: Fast pursuit drone solved by Pulse Ring Radial Burst or Timed Parry.
 
@@ -12,13 +13,14 @@ func _init() -> void:
 	contact_damage = 10
 
 func _build_mesh() -> void:
-	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.24
-	sm.height = 0.48
-	mi.mesh = sm
-	mi.material_override = HeroRigScript.make_toon_mat(Color(0.92, 0.35, 0.38))
-	add_child(mi)
+	# Round pursuit drone: pearl shell, navy belt, red fins, cyan eye.
+	Art.part(self, Art.sphere(0.24), Art.mat(Art.PEARL))
+	Art.part(self, Art.torus(0.22, 0.27), Art.mat(Art.NAVY), Vector3.ZERO, Vector3(90, 0, 0), Vector3(1, 0.6, 1))
+	var fin := Art.mat(Art.RED)
+	Art.part(self, Art.prism(Vector3(0.16, 0.22, 0.05)), fin, Vector3(0, 0.27, 0))
+	Art.part(self, Art.prism(Vector3(0.14, 0.2, 0.05)), fin, Vector3(-0.27, 0.02, 0), Vector3(0, 0, 90))
+	Art.part(self, Art.prism(Vector3(0.14, 0.2, 0.05)), fin, Vector3(0.27, 0.02, 0), Vector3(0, 0, -90))
+	Art.eye(self, Vector3(0, 0.02, 0.2), 0.075, Art.CYAN)
 
 func _physics_process(delta: float) -> void:
 	stagger_timer = maxf(0.0, stagger_timer - delta)

@@ -1,4 +1,5 @@
 extends "res://scripts/enemies/EnemyBase.gd"
+const Art = preload("res://scripts/enemies/EnemyArt.gd")
 
 ## Lancer: Elevated precision turret firing clearly telegraphed volleys (ideal LT Parry fuel).
 
@@ -13,14 +14,12 @@ func _init() -> void:
 	hit_radius = 0.35
 
 func _build_mesh() -> void:
-	var base := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.22
-	cm.bottom_radius = 0.28
-	cm.height = 0.55
-	base.mesh = cm
-	base.material_override = HeroRigScript.make_toon_mat(Color(0.94, 0.95, 0.98))
-	add_child(base)
+	# Turret: navy base, pearl dome, slate barrel, amber sight.
+	Art.part(self, Art.cyl(0.24, 0.3, 0.2), Art.mat(Art.NAVY), Vector3(0, -0.18, 0))
+	Art.part(self, Art.sphere(0.22), Art.mat(Art.PEARL), Vector3(0, 0.04, 0))
+	Art.part(self, Art.cyl(0.05, 0.06, 0.34, 12), Art.mat(Art.SLATE), Vector3(0, 0.08, 0.2), Vector3(90, 0, 0))
+	Art.part(self, Art.box(Vector3(0.3, 0.04, 0.3)), Art.mat(Art.RED), Vector3(0, -0.06, 0))
+	Art.eye(self, Vector3(0.12, 0.14, 0.16), 0.045, Art.AMBER)
 
 	_telegraph_ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()

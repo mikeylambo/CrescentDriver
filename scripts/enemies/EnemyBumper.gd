@@ -1,4 +1,5 @@
 extends "res://scripts/enemies/EnemyBase.gd"
+const Art = preload("res://scripts/enemies/EnemyArt.gd")
 
 ## Bumper: Solar-gold shock-bot with 0.52s telegraph -> radial knockback pulse.
 
@@ -15,14 +16,11 @@ func _init() -> void:
 	contact_damage = 14
 
 func _build_mesh() -> void:
-	var body := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.30
-	cm.bottom_radius = 0.34
-	cm.height = 0.56
-	body.mesh = cm
-	body.material_override = HeroRigScript.make_toon_mat(Color(0.95, 0.96, 0.98))
-	add_child(body)
+	# Puck: pearl body, navy rim, red bumper eye; gold shock ring pulses.
+	Art.part(self, Art.cyl(0.3, 0.34, 0.4), Art.mat(Art.PEARL), Vector3.ZERO, Vector3(90, 0, 0))
+	Art.part(self, Art.cyl(0.35, 0.35, 0.12), Art.mat(Art.NAVY), Vector3(0, 0, -0.1), Vector3(90, 0, 0))
+	Art.part(self, Art.cyl(0.14, 0.16, 0.06), Art.mat(Art.NAVY), Vector3(0, 0, 0.21), Vector3(90, 0, 0))
+	Art.eye(self, Vector3(0, 0, 0.24), 0.08, Art.RED)
 
 	_ring_mesh = MeshInstance3D.new()
 	var tm := TorusMesh.new()

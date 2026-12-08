@@ -18,7 +18,6 @@ const CYAN := Color(0.30, 0.92, 1.0)
 const RED := Color(1.0, 0.28, 0.32)
 
 var hud: Node = null
-var title_text := "CRESCENT DRIVER"
 
 var tex := {}
 var portrait: Texture2D = null
@@ -389,12 +388,12 @@ func _draw_player_panel(o: Vector2) -> void:
 		draw_colored_polygon(pts, Color.WHITE, uvs, portrait)
 	if _hit_flash > 0.0:
 		draw_circle(pc, 33.0, Color(RED.r, RED.g, RED.b, 0.55 * _hit_flash))
-	_text(o + Vector2(140, 31), title_text, 21, PEARL, 5)
 
 	var hp := _ratio(hud.get("hp_bar"))
 	var low := hp <= LOW_HEALTH and hp > 0.0
-	_stat_row(o + Vector2(118, 40), "INTEGRITY", _hp_segs, "bar-segment-low-health" if low else "bar-segment-integrity", low)
-	_stat_row(o + Vector2(110, 68), "ENERGY", _en_segs, "bar-segment-energy", false)
+	# Two rows centred on the portrait; x steps back with the frame's slant.
+	_stat_row(o + Vector2(122, 30), "INTEGRITY", _hp_segs, "bar-segment-low-health" if low else "bar-segment-integrity", low)
+	_stat_row(o + Vector2(114, 60), "ENERGY", _en_segs, "bar-segment-energy", false)
 
 	_text(o + Vector2(400, 52), "AIR", 17, PEARL, 5)
 	for i in 2:
@@ -411,19 +410,26 @@ func _draw_player_panel(o: Vector2) -> void:
 			_tex("air-ring-spent", Rect2(c - Vector2(sz, sz) * 0.5, Vector2(sz, sz)))
 
 func _stat_row(o: Vector2, label: String, segs: Array, lit_key: String, pulse: bool) -> void:
+	# Tag and tray share one height and baseline so the row reads as a single slanted bar.
 	var k := 0.43
-	_tex("label-tag", Rect2(o + Vector2(-6, 1), Vector2(172, 48) * 0.5))
-	_text(o + Vector2(8, 17), label, 12, INK, 0)
-	var tray := o + Vector2(78, 0)
+	var row_h := 48.0 * k
+	var tag_w := 172.0 * k
+	_tex("label-tag", Rect2(o, Vector2(tag_w, row_h)))
+	var fs := 11
+	var lw := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_text(o + Vector2((tag_w - lw) * 0.5 + 1.0, row_h * 0.5 + fs * 0.36), label, fs, INK, 0)
+	var tray := o + Vector2(tag_w + 3.0, 0)
 	_tex("bar-tray", Rect2(tray, Vector2(466, 48) * k))
 	var seg := Vector2(40, 36) * k
 	var pulse_mod := Color.WHITE
 	if pulse:
 		var p := 0.5 + 0.5 * sin(_t * 9.0)
 		pulse_mod = Color(1.0, 0.75 + 0.25 * p, 0.75 + 0.25 * p)
+	# Tray interior spans x 10..454 at mid-height (source px); 10 segments on a 44 px pitch
+	# leave an equal 9 px margin each end.
 	for i in SEGMENTS:
 		var s: Dictionary = segs[i]
-		var pos := tray + Vector2(18 + 44 * i, 6) * k
+		var pos := tray + Vector2(14 + 44 * i, 6) * k
 		_tex("bar-segment-unlit", Rect2(pos, seg))
 		if s.lit:
 			var grow: float = 1.0 + 0.45 * float(s.pop)
@@ -441,16 +447,20 @@ func _draw_boss_bar() -> void:
 	var rise := (1.0 - ease(minf(1.0, _boss_intro * 3.0), -2.0)) * 80.0
 	var o := Vector2((vp.x - w) * 0.5, vp.y - h - 64.0 + rise) + shake
 	_tex("boss-bar-frame", Rect2(o, Vector2(w, h)))
-	# Fill channel measured from the frame art (fractions of the 1800x110 source)
-	var cx := o.x + w * 0.215
-	var cw := w * 0.752
-	var cy := o.y + h * 0.31
-	var ch := h * 0.38
+	# Fill channel measured from the frame art (1800x110 source): a parallelogram whose
+	# top edge sits 26 px right of its bottom edge. Fills are clipped to that slant.
+	var sx := w / 1800.0
+	var sy := h / 110.0
+	var ch_top := o.y + 32.0 * sy
+	var ch_bot := o.y + 79.0 * sy
+	var ch_left := o.x + 356.0 * sx
+	var ch_slant := 26.0 * sx
+	var ch_w := 1386.0 * sx
 	if _boss_chip > _boss_shown:
-		_tex("boss-bar-fill-damage-white", Rect2(Vector2(cx, cy), Vector2(cw * _boss_chip, ch)))
+		_slant_fill("boss-bar-fill-damage-white", ch_left, ch_top, ch_bot, ch_slant, ch_w * _boss_chip, Color.WHITE)
 	if _boss_shown > 0.0:
 		var flash := Color(1.6, 1.6, 1.6) if _boss_shake > 0.6 else Color.WHITE
-		_tex("boss-bar-fill-gold", Rect2(Vector2(cx, cy), Vector2(cw * _boss_shown, ch)), flash)
+		_slant_fill("boss-bar-fill-gold", ch_left, ch_top, ch_bot, ch_slant, ch_w * _boss_shown, flash)
 	var name_label: Label = hud.get("boss_name_label")
 	var title := boss_short_name(name_label.text if name_label != null else "BOSS")
 	# Boss portrait medallion overlapping the plate's left end; pops in with the bar
@@ -480,6 +490,14 @@ func _draw_boss_bar() -> void:
 	if tw > max_w:
 		fs = int(fs * max_w / tw)
 	_text(Vector2(o.x + w * 0.055, o.y + h * 0.68), title, fs, PEARL, 6)
+
+func _slant_fill(key: String, left: float, top: float, bot: float, slant: float, fw: float, mod: Color) -> void:
+	var t: Texture2D = tex.get(key)
+	if t == null or fw <= 0.5:
+		return
+	var pts := PackedVector2Array([Vector2(left + slant, top), Vector2(left + slant + fw, top), Vector2(left + fw, bot), Vector2(left, bot)])
+	var uvs := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+	draw_colored_polygon(pts, mod, uvs, t)
 
 ## "KANON — SUNLINE SKYWAY" / "ROUND 1/4 · KANON (SUNLINE)" -> "KANON"
 static func boss_short_name(full: String) -> String:

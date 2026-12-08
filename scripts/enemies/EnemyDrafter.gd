@@ -1,4 +1,5 @@
 extends "res://scripts/enemies/EnemyBase.gd"
+const Art = preload("res://scripts/enemies/EnemyArt.gd")
 
 ## Drafter: Royal-violet architect-drone that projects temporary 3.5s hardlight barrier walls.
 
@@ -13,14 +14,9 @@ func _init() -> void:
 	is_aerial = true
 
 func _build_mesh() -> void:
-	var core := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.24
-	sm.height = 0.48
-	core.mesh = sm
-	core.material_override = HeroRigScript.make_toon_mat(Color(0.92, 0.94, 0.98))
-	add_child(core)
-
+	# Faceted prism-caster: pearl crystal core with a violet heart and halo.
+	Art.part(self, Art.crystal(0.24, 0.6), Art.mat(Art.PEARL))
+	Art.part(self, Art.crystal(0.1, 0.26), Art.mat(Color(0.62, 0.32, 1.0), 2.2), Vector3(0, 0, 0.16))
 	var halo := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.36

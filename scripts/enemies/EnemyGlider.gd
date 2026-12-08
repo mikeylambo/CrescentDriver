@@ -1,4 +1,5 @@
 extends "res://scripts/enemies/EnemyBase.gd"
+const Art = preload("res://scripts/enemies/EnemyArt.gd")
 
 ## Glider: High-altitude agile aerial skimmer solved by aimed Piercing Line or boost-chaining.
 
@@ -12,12 +13,14 @@ func _init() -> void:
 	is_aerial = true
 
 func _build_mesh() -> void:
-	var wing := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.75, 0.16, 0.36)
-	wing.mesh = bm
-	wing.material_override = HeroRigScript.make_toon_mat(Color(0.92, 0.95, 0.98))
-	add_child(wing)
+	# Crescent-winged flyer: pearl swept wings with red tips around a cyan core.
+	var pearl := Art.mat(Art.PEARL)
+	var red := Art.mat(Art.RED)
+	for sx in [-1.0, 1.0]:
+		Art.part(self, Art.prism(Vector3(0.18, 0.42, 0.08)), pearl, Vector3(sx * 0.22, 0.04, 0), Vector3(0, 0, -sx * 70.0))
+		Art.part(self, Art.prism(Vector3(0.08, 0.16, 0.06)), red, Vector3(sx * 0.42, 0.12, 0), Vector3(0, 0, -sx * 40.0))
+	Art.part(self, Art.sphere(0.12), Art.mat(Art.NAVY))
+	Art.eye(self, Vector3(0, 0, 0.1), 0.06, Art.CYAN)
 
 func _physics_process(delta: float) -> void:
 	_clock += delta

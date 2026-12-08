@@ -1,4 +1,5 @@
 extends "res://scripts/enemies/EnemyBase.gd"
+const Art = preload("res://scripts/enemies/EnemyArt.gd")
 
 ## Swarmlet: Tiny agile aerial drone attacking in tight clusters (ideal for Pulse Ring / Split).
 
@@ -13,12 +14,11 @@ func _init() -> void:
 	contact_damage = 8
 
 func _build_mesh() -> void:
-	var mi := MeshInstance3D.new()
-	var pm := PrismMesh.new()
-	pm.size = Vector3(0.32, 0.24, 0.24)
-	mi.mesh = pm
-	mi.material_override = HeroRigScript.make_toon_mat(Color(0.95, 0.30, 0.35), Color(1.0, 0.62, 0.15), 0.7)
-	add_child(mi)
+	# Dart: red arrowhead, pearl tail fins, amber spark.
+	Art.part(self, Art.prism(Vector3(0.2, 0.3, 0.12)), Art.mat(Art.RED, 0.3), Vector3.ZERO, Vector3(0, 0, -90))
+	Art.part(self, Art.prism(Vector3(0.18, 0.1, 0.04)), Art.mat(Art.PEARL), Vector3(-0.14, 0.06, 0), Vector3(0, 0, 30))
+	Art.part(self, Art.prism(Vector3(0.18, 0.1, 0.04)), Art.mat(Art.PEARL), Vector3(-0.14, -0.06, 0), Vector3(0, 0, 150))
+	Art.part(self, Art.sphere(0.04, 12, 6), Art.mat(Art.AMBER, 2.5), Vector3(-0.17, 0, 0))
 
 func _physics_process(delta: float) -> void:
 	_clock += delta

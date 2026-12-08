@@ -1,4 +1,5 @@
 extends "res://scripts/enemies/EnemyBase.gd"
+const Art = preload("res://scripts/enemies/EnemyArt.gd")
 
 ## Tether: Emerald prism buoy projecting a lane-restricting energy beam (disrupted when struck).
 
@@ -14,14 +15,11 @@ func _init() -> void:
 	contact_damage = 10
 
 func _build_mesh() -> void:
-	var buoy := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.16
-	cm.bottom_radius = 0.16
-	cm.height = 0.65
-	buoy.mesh = cm
-	buoy.material_override = HeroRigScript.make_toon_mat(Color(0.0, 0.78, 0.46), Color(0.0, 0.90, 0.55), 1.4)
-	add_child(buoy)
+	# Emerald crystal pylon on a slate socket.
+	Art.part(self, Art.cyl(0.12, 0.18, 0.14, 6), Art.mat(Art.SLATE), Vector3(0, -0.28, 0))
+	Art.part(self, Art.crystal(0.17, 0.62), Art.mat(Color(0.0, 0.78, 0.46), 1.2), Vector3(0, 0.05, 0))
+	Art.part(self, Art.crystal(0.08, 0.26), Art.mat(Color(0.7, 1.0, 0.85), 1.8), Vector3(0, 0.05, 0.1))
+	Art.part(self, Art.torus(0.17, 0.21), Art.mat(Art.PEARL), Vector3(0, -0.16, 0))
 
 	_beam_mesh = MeshInstance3D.new()
 	var bm := BoxMesh.new()
