@@ -12,6 +12,11 @@ const DialogueScript = preload("res://scripts/ui/DialogueBanner.gd")
 const PauseMenuScript = preload("res://scripts/ui/PauseMenu.gd")
 const RunMetricsScript = preload("res://scripts/combat/RunMetrics.gd")
 
+const SUNLINE_SCENE := "res://scenes/stages/SunlineSkyway.tscn"
+
+@export_range(0, 3) var start_sector: int = 0
+@export var practice_run := false
+
 var current_sector: int = 0
 var sector_cleared: bool = false
 var pit_y: float = -3.5
@@ -46,10 +51,11 @@ func _ready() -> void:
 	add_child(_dialogue)
 	_pause_menu = PauseMenuScript.new()
 	_pause_menu.name = "PauseMenu"
-	_pause_menu.restart_scene_path = "res://scenes/stages/SunlineSkyway.tscn"
+	_pause_menu.restart_scene_path = _stage_scene_path()
 	add_child(_pause_menu)
 	var gs := get_node_or_null("/root/GameState")
-	_run_metrics.reset("sunline", str(gs.run_mode) if gs != null and "run_mode" in gs else "story")
+	var mode := str(gs.run_mode) if gs != null and "run_mode" in gs else "story"
+	_run_metrics.reset("sunline", "practice" if practice_run else mode)
 	if hud != null and player != null:
 		hud.bind_player(player)
 	if player != null:
@@ -72,7 +78,10 @@ func _ready() -> void:
 		_exit_material = StandardMaterial3D.new()
 		_exit_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		beacon.material_override = _exit_material
-	load_sector(0)
+	load_sector(start_sector)
+
+func _stage_scene_path() -> String:
+	return scene_file_path if not scene_file_path.is_empty() else SUNLINE_SCENE
 
 func clear_transient_entities() -> void:
 	if is_inside_tree():
@@ -132,6 +141,7 @@ func load_sector(index: int) -> void:
 		3: # Kanon's Deck — 2-phase boss duel
 			var kanon: Node3D = KanonScene.instantiate()
 			kanon.position = Vector3(3.6, 1.8, 0.0)
+			kanon.award_ricochet = not practice_run
 			_active_entities.add_child(kanon)
 			if kanon.has_signal("hp_changed") and hud != null:
 				kanon.hp_changed.connect(func(hp: int, mhp: int): hud.show_boss("KANON — SUNLINE SKYWAY", hp, mhp))
@@ -199,7 +209,7 @@ func _check_sector_clear() -> void:
 func _on_player_defeated() -> void:
 	if sector_cleared and current_sector == 3:
 		return
-	if _run_metrics.mode != "story":
+	if _run_metrics.mode != "story" and not practice_run:
 		_run_metrics.reset("sunline", _run_metrics.mode)
 		load_sector(0)
 	else:
@@ -221,7 +231,7 @@ func _on_kanon_defeated() -> void:
 	var score: int = _run_metrics.compute_style_score()
 	var rank: String = _run_metrics.compute_rank()
 	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
-	if gs != null and gs.has_method("record_run_result"):
+	if not practice_run and gs != null and gs.has_method("record_run_result"):
 		gs.record_run_result("sunline", _run_metrics.elapsed, score, rank, _run_metrics.mode)
 		var sm := get_node_or_null("/root/SaveManager")
 		if sm != null:
@@ -233,8 +243,9 @@ func _on_kanon_defeated() -> void:
 		hud.hide_boss()
 	if victory_overlay != null:
 		if victory_overlay.has_method("configure"):
-			var note := "KANON RECONCILED · RICOCHET UNLOCKED · %s · %d PTS · RANK %s" % [RunMetricsScript.format_time(_run_metrics.elapsed), score, rank]
-			victory_overlay.configure("SUNLINE SKYWAY CLEAR", note, "res://scenes/stages/SunlineSkyway.tscn")
+			var result := "%s · %d PTS · RANK %s" % [RunMetricsScript.format_time(_run_metrics.elapsed), score, rank]
+			var note := "PRACTICE RUN · " + result if practice_run else "KANON RECONCILED · RICOCHET UNLOCKED · " + result
+			victory_overlay.configure("SUNLINE SKYWAY CLEAR", note, _stage_scene_path())
 		victory_overlay.visible = true
 		if victory_overlay.has_method("focus_default"):
 			victory_overlay.focus_default()

@@ -28,6 +28,9 @@ func _ready() -> void:
 			am.start_ambient_music()
 
 	$Center/VBox/PlayBtn.pressed.connect(func(): _go("res://scenes/ui/DistrictSelect.tscn"))
+	$Center/VBox/PracticeBtn.pressed.connect(func(): _go("res://scenes/stages/SunrailPractice.tscn"))
+	if OS.has_feature("web"):
+		$Center/VBox/QuitBtn.hide()
 	var modes_btn := get_node_or_null("Center/VBox/ModesBtn") as Button
 	if modes_btn != null:
 		modes_btn.pressed.connect(func(): _go("res://scenes/ui/ModesHub.tscn"))

@@ -13,6 +13,7 @@ signal phase_changed(new_phase: int)
 signal hp_changed(hp: int, max_hp: int)
 signal boss_defeated
 
+var award_ricochet := true
 var phase: int = 1
 var game_state_override: Node = null
 var _clock: float = 0.0
@@ -139,7 +140,7 @@ func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radia
 	if hp <= 0:
 		var gs := game_state_override if game_state_override != null else (get_node_or_null("/root/GameState") if is_inside_tree() else null)
 		var is_boss_rush := (gs != null and "run_mode" in gs and str(gs.run_mode) == "boss_rush")
-		if gs != null and not is_boss_rush:
+		if award_ricochet and gs != null and not is_boss_rush:
 			gs.ricochet_unlocked = true
 			var sm := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
 			if sm != null:
@@ -182,11 +183,10 @@ func _physics_process(delta: float) -> void:
 			_phase_aura.visible = _phase_telegraph_timer > 0.0
 		return
 
-	_clock += delta
-	var speed := 1.35 if phase == 2 else 0.75
-	global_position.x = home_pos.x + sin(_clock * speed) * 1.6
-	global_position.y = home_pos.y + sin(_clock * 1.15) * 0.9
-	global_position.z = 0.0
+	if _aim_direction == Vector2.ZERO:
+		_clock += delta
+		var speed := 1.35 if phase == 2 else 0.75
+		global_position = home_pos + Vector3(sin(_clock * speed) * 1.6, sin(_clock * 1.15) * 0.9, 0.0)
 
 	var player := _find_player()
 	if player == null:
