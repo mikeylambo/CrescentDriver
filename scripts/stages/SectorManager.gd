@@ -262,7 +262,8 @@ func _physics_process(delta: float) -> void:
 	if sector_cleared and current_sector < 3 and player.global_position.x > EXIT_X:
 		load_sector(current_sector + 1)
 	if camera != null:
-		camera.global_position.x = lerpf(camera.global_position.x, clampf(player.global_position.x, -2.5, 2.5), 0.12)
+		var left_limit := -1.5 if current_sector == 2 else -2.5
+		camera.global_position.x = lerpf(camera.global_position.x, clampf(player.global_position.x, left_limit, 2.5), 0.12)
 		var target_y := 2.2
 		if current_sector == 2:
 			target_y += clampf(player.global_position.y * 0.30, 0.0, 0.85)

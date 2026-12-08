@@ -20,6 +20,8 @@ var _run_label: Label = null
 var _glyph_label: Label = null
 var _style_badge: Label = null
 var _boss_lag_bar: ProgressBar = null
+var _air_rings: Control
+var _air_charges := 2
 
 var style_points: float = 0.0
 var style_rank: String = "C"
@@ -44,6 +46,13 @@ func _ready() -> void:
 		st.input_device_changed.connect(_on_device_changed)
 
 	_ensure_extra_hud()
+	if boost_label != null:
+		boost_label.text = "AIR"
+		_air_rings = Control.new()
+		_air_rings.position = Vector2(37, 0)
+		_air_rings.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		boost_label.add_child(_air_rings)
+		_air_rings.draw.connect(_draw_air_rings)
 	_refresh_status_label()
 
 func _ensure_extra_hud() -> void:
@@ -152,8 +161,7 @@ func set_run_readout(text: String) -> void:
 
 func _refresh_status_label() -> void:
 	if mode_label:
-		var badge := KineticThemeScript.get_rule_shape_badge(_current_rule)
-		mode_label.text = "[%s RULE: %s] · %s" % [badge, _current_rule.to_upper(), _last_status]
+		mode_label.text = "%s RULE · %s" % [_current_rule.to_upper(), _last_status]
 		mode_label.modulate = KineticThemeScript.get_rule_color(_current_rule).lightened(0.35)
 
 func bind_player(player: Node) -> void:
@@ -201,8 +209,16 @@ func _on_energy(v: float) -> void:
 		energy_bar.value = v
 
 func _on_boosts(count: int) -> void:
-	if boost_label:
-		boost_label.text = "THRUSTERS: " + ("◆ ".repeat(maxi(0, count)) + "◇ ".repeat(maxi(0, 2 - count))).strip_edges()
+	_air_charges = clampi(count, 0, 2)
+	if _air_rings != null:
+		_air_rings.queue_redraw()
+
+func _draw_air_rings() -> void:
+	for i in range(2):
+		var center := Vector2(9 + 20 * i, 11)
+		var color := Color(1.0, 0.76, 0.24) if i < _air_charges else Color(0.48, 0.53, 0.62)
+		_air_rings.draw_circle(center, 7.5, Color(0.04, 0.10, 0.18, 0.92), true, -1.0, true)
+		_air_rings.draw_arc(center, 6.0, 0.0, TAU, 24, color, 2.0, true)
 
 func _on_mode_changed(new_mode: String) -> void:
 	_last_status = "%s MODE · Ready" % new_mode.to_upper()
