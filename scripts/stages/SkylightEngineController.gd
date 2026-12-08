@@ -41,7 +41,7 @@ func _ready() -> void:
 	_backdrop = ParallaxScript.new()
 	_backdrop.name = "SkylightBackdrop"
 	add_child(_backdrop)
-	_backdrop.configure("res://assets/textures/parallax/skylight_backdrop.jpg", Color(0.24, 0.30, 0.48, 1.0), -14.0)
+	_backdrop.apply_preset("skylight")
 	_dialogue = DialogueScript.new()
 	_dialogue.name = "DialogueBanner"
 	add_child(_dialogue)

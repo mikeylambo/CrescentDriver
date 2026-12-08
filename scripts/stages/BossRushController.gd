@@ -44,7 +44,7 @@ func _ready() -> void:
 	var bg := ParallaxScript.new()
 	bg.name = "BossRushBackdrop"
 	add_child(bg)
-	bg.configure("res://assets/textures/parallax/sunline_backdrop.png", Color(0.24, 0.28, 0.44, 1.0), -13.0)
+	bg.apply_preset("bossrush")
 	_dialogue = DialogueScript.new()
 	_dialogue.name = "DialogueBanner"
 	add_child(_dialogue)

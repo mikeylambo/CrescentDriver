@@ -14,7 +14,7 @@ func _ready() -> void:
 	var bg := ParallaxScript.new()
 	bg.name = "LabBackdrop"
 	add_child(bg)
-	bg.configure("res://assets/textures/parallax/sunline_backdrop.png", Color(0.28, 0.36, 0.56, 1.0), -13.0)
+	bg.apply_preset("benchmark")
 	var pm := PauseMenuScript.new()
 	pm.name = "PauseMenu"
 	pm.restart_scene_path = "res://scenes/stages/BenchmarkRoom.tscn"

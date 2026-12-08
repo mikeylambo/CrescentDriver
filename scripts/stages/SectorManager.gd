@@ -34,7 +34,7 @@ func _ready() -> void:
 	_backdrop = ParallaxScript.new()
 	_backdrop.name = "SunlineBackdrop"
 	add_child(_backdrop)
-	_backdrop.configure("res://assets/textures/parallax/sunline_backdrop.png", Color(0.28, 0.36, 0.56, 1.0), -13.0)
+	_backdrop.apply_preset("sunline")
 	_dialogue = DialogueScript.new()
 	_dialogue.name = "DialogueBanner"
 	add_child(_dialogue)

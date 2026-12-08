@@ -48,12 +48,7 @@ func _ready() -> void:
 	_backdrop = ParallaxScript.new()
 	_backdrop.name = "DistrictBackdrop"
 	add_child(_backdrop)
-	if district_id == "pendulum":
-		_backdrop.configure("res://assets/textures/parallax/pendulum_backdrop.jpg", Color(0.36, 0.30, 0.22, 1.0), -13.0)
-	elif district_id == "canopy":
-		_backdrop.configure("res://assets/textures/parallax/canopy_backdrop.jpg", Color(0.22, 0.38, 0.34, 1.0), -13.0)
-	else:
-		_backdrop.configure("res://assets/textures/parallax/keystone_backdrop.jpg", Color(0.30, 0.24, 0.44, 1.0), -13.0)
+	_backdrop.apply_preset(district_id if district_id in ["pendulum", "canopy"] else "keystone")
 	_dialogue = DialogueScript.new()
 	_dialogue.name = "DialogueBanner"
 	add_child(_dialogue)

@@ -46,7 +46,7 @@ func _ready() -> void:
 	var bg := ParallaxScript.new()
 	bg.name = "ChallengeBackdrop"
 	add_child(bg)
-	bg.configure("res://assets/textures/parallax/keystone_backdrop.jpg", Color(0.24, 0.24, 0.42, 1.0), -13.0)
+	bg.apply_preset("challenge")
 	_dialogue = DialogueScript.new()
 	_dialogue.name = "DialogueBanner"
 	add_child(_dialogue)
