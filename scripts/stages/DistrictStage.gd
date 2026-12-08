@@ -347,6 +347,10 @@ func _physics_process(delta: float) -> void:
 	if sector_cleared and current_sector < 3 and player.global_position.x > 6.8:
 		load_sector(current_sector + 1)
 	if camera != null:
-		camera.global_position.x = lerpf(camera.global_position.x, clampf(player.global_position.x, -2.5, 2.5), 0.12)
+		# Boss fights frame the player/boss midpoint so a boss sweeping to the arena edge stays in view.
+		var focus_x := player.global_position.x
+		if is_instance_valid(_boss_node) and _boss_node.is_inside_tree():
+			focus_x = (focus_x + _boss_node.global_position.x) * 0.5
+		camera.global_position.x = lerpf(camera.global_position.x, clampf(focus_x, -2.5, 2.5), 0.12)
 		if _backdrop != null and _backdrop.has_method("update_parallax"):
 			_backdrop.update_parallax(camera.global_position.x)
