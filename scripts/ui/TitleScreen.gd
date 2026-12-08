@@ -91,7 +91,7 @@ func _refresh_slot_labels() -> void:
 	var active_s: int = int(gs.active_slot) if gs != null and "active_slot" in gs else 1
 	for i in range(_slot_buttons.size()):
 		var slot_idx := i + 1
-		var star := "★ " if slot_idx == active_s else ""
+		var star := "ACTIVE · " if slot_idx == active_s else ""
 		var summary := "EMPTY"
 		if sm != null and sm.has_method("get_slot_summary"):
 			var info: Dictionary = sm.get_slot_summary(slot_idx)

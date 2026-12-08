@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/ui/TitleScreen.gd" id="1_title"]
 
-[ext_resource type="Texture2D" path="res://assets/textures/parallax/sunline_backdrop.png" id="2_skyline"]
+[ext_resource type="Texture2D" path="res://assets/textures/parallax/sunline-city-band.tres" id="2_skyline"]
 
 [node name="TitleScreen" type="Control"]
 layout_mode = 3

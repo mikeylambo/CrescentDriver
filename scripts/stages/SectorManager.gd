@@ -44,8 +44,9 @@ func _ready() -> void:
 	add_child(_active_entities)
 	_backdrop = ParallaxScript.new()
 	_backdrop.name = "SunlineBackdrop"
+	_backdrop.quad_size = Vector2(100.0, 14.0)
+	_backdrop.configure("res://assets/textures/parallax/sunline-city-band.tres", Color(0.65, 0.75, 0.88, 1.0), -13.0)
 	add_child(_backdrop)
-	_backdrop.configure("res://assets/textures/parallax/sunline_backdrop.png", Color(0.28, 0.36, 0.56, 1.0), -13.0)
 	_dialogue = DialogueScript.new()
 	_dialogue.name = "DialogueBanner"
 	add_child(_dialogue)

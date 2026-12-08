@@ -8,10 +8,10 @@
 [ext_resource type="Shader" path="res://scripts/visual/ToonShader.gdshader" id="6_toon"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat_sun"]
-sky_top_color = Color(0.05, 0.09, 0.17, 1)
-sky_horizon_color = Color(0.11, 0.19, 0.31, 1)
-ground_bottom_color = Color(0.04, 0.07, 0.12, 1)
-ground_horizon_color = Color(0.11, 0.19, 0.31, 1)
+sky_top_color = Color(0.16, 0.43, 0.71, 1)
+sky_horizon_color = Color(0.45, 0.65, 0.81, 1)
+ground_bottom_color = Color(0.17, 0.33, 0.51, 1)
+ground_horizon_color = Color(0.45, 0.65, 0.81, 1)
 
 [sub_resource type="Sky" id="Sky_sun"]
 sky_material = SubResource("SkyMat_sun")
