@@ -24,11 +24,18 @@ uniform vec4 deck_face : source_color = vec4(0.62, 0.66, 0.76, 1.0);
 uniform vec4 deck_face_low : source_color = vec4(0.30, 0.35, 0.48, 1.0);
 uniform vec4 deck_trim : source_color = vec4(0.86, 0.62, 0.20, 1.0);
 uniform float deck_trim_width : hint_range(0.0, 0.5) = 0.16;
+// District surface art (assets/textures/stage-surfaces), mapped in world space so it runs
+// seamlessly across platforms of any size. Tinted by the deck face/top colours to keep mid values.
+uniform sampler2D deck_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool use_deck_texture = false;
+uniform float deck_tex_meters = 2.4;
 
 varying vec3 world_normal;
+varying vec3 world_pos;
 
 void vertex() {
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
@@ -38,14 +45,19 @@ void fragment() {
 	}
 	vec3 emit = emission_color.rgb * emission_strength;
 	if (deck) {
+		vec3 surf = vec3(1.0);
+		if (use_deck_texture) {
+			vec2 suv = (abs(world_normal.y) > 0.5 ? world_pos.xz : vec2(world_pos.x + world_pos.z, -world_pos.y)) / deck_tex_meters;
+			surf = texture(deck_texture, suv).rgb;
+		}
 		if (world_normal.y > 0.5) {
-			base = deck_top.rgb;
+			base = deck_top.rgb * surf;
 		} else if (world_normal.y < -0.5) {
-			base = deck_face_low.rgb * 0.8;
+			base = deck_face_low.rgb * 0.8 * surf;
 		} else {
 			// BoxMesh faces occupy half the UV height each; v runs top->bottom per face.
 			float v = fract(UV.y * 2.0);
-			base = mix(deck_face.rgb, deck_face_low.rgb, smoothstep(0.2, 1.0, v));
+			base = mix(deck_face.rgb, deck_face_low.rgb, smoothstep(0.2, 1.0, v)) * surf;
 			if (v < deck_trim_width) {
 				base = deck_trim.rgb;
 			}
