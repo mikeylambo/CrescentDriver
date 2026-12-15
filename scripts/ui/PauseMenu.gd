@@ -72,8 +72,8 @@ func _start_pad_rebind(action_name: String) -> void:
 	_sync_from_state()
 
 func pad_button_name(btn: int) -> String:
-	if btn < 0:
-		return "Trigger"
+	if btn < 0:  # default lives on the left trigger axis
+		return "L2" if PromptsScript.device() == "playstation" else "LT"
 	var names: Dictionary = PS_NAMES if PromptsScript.device() == "playstation" else XB_NAMES
 	return str(names.get(btn, "Button %d" % btn))
 
@@ -88,6 +88,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_rebinding_action = ""
 		_sync_from_state()
 		if is_inside_tree() and get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
+
+	if is_open and _remap_panel != null and _remap_panel.visible and _rebinding_action == "" and _pad_rebinding == "":
+		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+			MenuKit.sfx(self, "ui_back")
+			_close_remap()
 			get_viewport().set_input_as_handled()
 		return
 
@@ -149,6 +156,8 @@ func close_menu() -> void:
 	if _tester != null:
 		_tester.visible = false
 		_panel.visible = true
+	if _remap_panel != null:
+		_remap_panel.visible = false
 	_rebinding_action = ""
 	is_open = false
 	visible = false
@@ -163,196 +172,182 @@ func _build_ui() -> void:
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.theme = KineticThemeScript.build_theme()
+	center.theme = _compact_theme()
 	add_child(center)
 
+	# Wide 3-column panel: everything fits on a 1280x720 screen, no scrolling.
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(540, 580)
+	_panel.custom_minimum_size = Vector2(1180, 0)
 	center.add_child(_panel)
+	var root_vb := VBoxContainer.new()
+	root_vb.add_theme_constant_override("separation", 10)
+	_panel.add_child(root_vb)
+	root_vb.add_child(MenuKit.make_heading("PAUSED", 40))
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 18)
+	root_vb.add_child(cols)
+	var game := _column(cols, "GAME")
+	var opts := _column(cols, "OPTIONS")
+	var ctrl := _column(cols, "CONTROLS")
 
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(500, 540)
-	_panel.add_child(scroll)
+	_resume_btn = _btn(game, "Resume", close_menu)
+	_btn(game, "Retry Arena", _on_retry_arena).name = "RetryArenaBtn"
+	_btn(game, "Restart Stage", _on_restart)
+	_btn(game, "Return to Hub", _on_hub)
+	_gap(game)
+	_diff_btn = _btn(game, "", _on_cycle_difficulty)
+	_mode_btn = _btn(game, "", _on_toggle_mode)
+	_assist_btn = _btn(game, "", _on_cycle_assist)
+	_deadzone_btn = _btn(game, "", _on_cycle_deadzone)
+	_sfx_btn = _btn(game, "", _on_cycle_sfx)
+	_music_btn = _btn(game, "", _on_cycle_music)
 
-	var vb := VBoxContainer.new()
-	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_theme_constant_override("separation", 6)
-	scroll.add_child(vb)
-
-	vb.add_child(MenuKit.make_heading("PAUSED", 44))
-
-	var top_row := GridContainer.new()  # 2x2: Resume / Retry Arena / Restart Stage / Return to Hub
-	top_row.columns = 2
-	top_row.add_theme_constant_override("h_separation", 8)
-	top_row.add_theme_constant_override("v_separation", 6)
-	vb.add_child(top_row)
-
-	_resume_btn = Button.new()
-	_resume_btn.text = "Resume"
-	_resume_btn.pressed.connect(close_menu)
-	_resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_row.add_child(_resume_btn)
-
-	var retry_btn := Button.new()
-	retry_btn.name = "RetryArenaBtn"
-	retry_btn.text = "Retry Arena"
-	retry_btn.pressed.connect(_on_retry_arena)
-	retry_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_row.add_child(retry_btn)
-
-	var restart_btn := Button.new()
-	restart_btn.text = "Restart Stage"
-	restart_btn.pressed.connect(_on_restart)
-	restart_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_row.add_child(restart_btn)
-
-	var hub_btn := Button.new()
-	hub_btn.text = "Return to Hub"
-	hub_btn.pressed.connect(_on_hub)
-	hub_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_row.add_child(hub_btn)
-
-	_diff_btn = Button.new()
-	_diff_btn.pressed.connect(_on_cycle_difficulty)
-	vb.add_child(_diff_btn)
-
-	_mode_btn = Button.new()
-	_mode_btn.pressed.connect(_on_toggle_mode)
-	vb.add_child(_mode_btn)
-
-	_assist_btn = Button.new()
-	_assist_btn.pressed.connect(_on_cycle_assist)
-	vb.add_child(_assist_btn)
-
-	_deadzone_btn = Button.new()
-	_deadzone_btn.pressed.connect(_on_cycle_deadzone)
-	vb.add_child(_deadzone_btn)
-
-	_flashes_chk = CheckButton.new()
-	_flashes_chk.text = "Reduce Flashes"
-	_flashes_chk.toggled.connect(func(v: bool): _set_gs_prop("reduce_flashes", v))
-	vb.add_child(_flashes_chk)
-
-	_shake_chk = CheckButton.new()
-	_shake_chk.text = "Reduce Camera Shake"
-	_shake_chk.toggled.connect(func(v: bool): _set_gs_prop("reduce_shake", v))
-	vb.add_child(_shake_chk)
-
-	_haptics_chk = CheckButton.new()
-	_haptics_chk.text = "Controller Haptics"
-	_haptics_chk.toggled.connect(func(v: bool): _set_gs_prop("haptics_enabled", v))
-	vb.add_child(_haptics_chk)
-
-	_calm_chk = CheckButton.new()
-	_calm_chk.text = "Calm Backdrop"
-	_calm_chk.toggled.connect(func(v: bool): _set_gs_prop("calm_backdrop", v))
-	vb.add_child(_calm_chk)
-
-	_cb_chk = CheckButton.new()
-	_cb_chk.text = "Colorblind Warning Shapes"
-	_cb_chk.toggled.connect(func(v: bool): _set_gs_prop("colorblind_shapes", v))
-	vb.add_child(_cb_chk)
-
-	_inf_energy_chk = CheckButton.new()
-	_inf_energy_chk.text = "Infinite Energy (Assist)"
-	_inf_energy_chk.toggled.connect(func(v: bool): _set_gs_prop("infinite_energy", v))
-	vb.add_child(_inf_energy_chk)
-
-	var audio_row := HBoxContainer.new()
-	audio_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	audio_row.add_theme_constant_override("separation", 8)
-	vb.add_child(audio_row)
-
-	_sfx_btn = Button.new()
-	_sfx_btn.pressed.connect(_on_cycle_sfx)
-	audio_row.add_child(_sfx_btn)
-
-	_music_btn = Button.new()
-	_music_btn.pressed.connect(_on_cycle_music)
-	audio_row.add_child(_music_btn)
-
-	var ctl_lbl := Label.new()
-	ctl_lbl.text = "CONTROLS"
-	ctl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ctl_lbl.modulate = Color(1.0, 0.84, 0.34)
-	vb.add_child(ctl_lbl)
-	_controls_box = VBoxContainer.new()
-	_controls_box.add_theme_constant_override("separation", 2)
-	vb.add_child(_controls_box)
-
-	var replay := Button.new()
-	replay.text = "Replay Button Prompts"
-	replay.pressed.connect(_on_replay_prompts)
-	vb.add_child(replay)
-
-	var kb_lbl := Label.new()
-	kb_lbl.text = "KEYBOARD REMAPPING (select, then press a key)"
-	kb_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	kb_lbl.modulate = Color(1.0, 0.84, 0.34)
-	vb.add_child(kb_lbl)
-
-	for action_name in ["jump", "boost", "guard", "draw_trigger", "construct_modifier"]:
-		var b := Button.new()
-		var act := str(action_name)
-		b.pressed.connect(func(): _start_rebind(act))
-		vb.add_child(b)
-		_rebind_btns[act] = b
-
-	var reset_kb := Button.new()
-	reset_kb.text = "Reset Keybinds to Defaults"
-	reset_kb.pressed.connect(_on_reset_keybinds)
-	vb.add_child(reset_kb)
-
-	var pad_lbl := Label.new()
-	pad_lbl.text = "CONTROLLER REMAPPING (select, then press a button)"
-	vb.add_child(pad_lbl)
-	for action_name in PAD_LABELS:
-		var pb := Button.new()
-		var pact := str(action_name)
-		pb.pressed.connect(func(): _start_pad_rebind(pact))
-		vb.add_child(pb)
-		_pad_btns[pact] = pb
-	var reset_pad := Button.new()
-	reset_pad.text = "Reset Controller to Defaults"
-	reset_pad.pressed.connect(func():
-		var gs := get_node_or_null("/root/GameState")
-		if gs != null and gs.has_method("reset_padbinds"):
-			gs.reset_padbinds()
-			_persist()
-		_sync_from_state())
-	vb.add_child(reset_pad)
-
-	var test_btn := Button.new()
-	test_btn.name = "ControllerTestBtn"
-	test_btn.text = "Controller Test (sticks, buttons, disconnects)"
-	test_btn.pressed.connect(_open_tester)
-	vb.add_child(test_btn)
-	vb.move_child(test_btn, replay.get_index() + 1)
-
-	var report_btn := Button.new()
+	_flashes_chk = _chk(opts, "Reduce Flashes", "reduce_flashes")
+	_shake_chk = _chk(opts, "Reduce Camera Shake", "reduce_shake")
+	_haptics_chk = _chk(opts, "Controller Haptics", "haptics_enabled")
+	_calm_chk = _chk(opts, "Calm Backdrop", "calm_backdrop")
+	_cb_chk = _chk(opts, "Colorblind Warning Shapes", "colorblind_shapes")
+	_inf_energy_chk = _chk(opts, "Infinite Energy (Assist)", "infinite_energy")
+	_gap(opts)
+	_btn(opts, "Controller Test", _open_tester).name = "ControllerTestBtn"
+	var report_btn := _btn(opts, "Copy Playtest Report", func(): pass)
 	report_btn.name = "CopyReportBtn"
-	report_btn.text = "Copy Playtest Report"
 	report_btn.pressed.connect(func():
 		var pl := get_node_or_null("/root/PlaytestLog")
 		if pl != null:
 			DisplayServer.clipboard_set(pl.report())
 			report_btn.text = "Copied! Paste it to the dev")
-	vb.add_child(report_btn)
-	vb.move_child(report_btn, test_btn.get_index() + 1)
 
+	_controls_box = VBoxContainer.new()
+	_controls_box.add_theme_constant_override("separation", 1)
+	ctrl.add_child(_controls_box)
+	_gap(ctrl)
+	_btn(ctrl, "Remap Controls", _open_remap).name = "RemapBtn"
+	_btn(ctrl, "Replay Button Prompts", _on_replay_prompts)
+
+	_build_remap_page(center)
 	_tester = InputTesterScript.new()
 	_tester.visible = false
 	center.add_child(_tester)
 
 	var i := 0
-	for b in vb.find_children("*", "BaseButton", true, false):
-		if b is Button and not (b is CheckButton):
+	for b in _panel.find_children("*", "Button", true, false):
+		if not (b is CheckButton):
 			MenuKit.wire_button(b as Button, i)
+			i += 1
+
+## Pause menu packs three columns; slightly tighter plates and text than the front-end menus.
+func _compact_theme() -> Theme:
+	var th := KineticThemeScript.build_theme()
+	th.default_font_size = 15
+	for cls in ["Button", "CheckButton"]:
+		for st in ["normal", "hover", "focus", "pressed", "disabled"]:
+			var sb := th.get_stylebox(st, cls)
+			if sb is StyleBoxFlat:
+				var c := (sb as StyleBoxFlat).duplicate() as StyleBoxFlat
+				c.content_margin_top = 6
+				c.content_margin_bottom = 6
+				th.set_stylebox(st, cls, c)
+	# A switched-on toggle keeps the normal plate (the switch + cyan text show "on"); gold stays focus-only.
+	th.set_stylebox("pressed", "CheckButton", th.get_stylebox("normal", "CheckButton"))
+	th.set_stylebox("hover_pressed", "CheckButton", th.get_stylebox("hover", "CheckButton"))
+	return th
+
+## A titled column; side margins keep the slanted plates' overhang inside it.
+func _column(parent: Container, title: String) -> VBoxContainer:
+	var m := MarginContainer.new()
+	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m.add_theme_constant_override("margin_left", 10)
+	m.add_theme_constant_override("margin_right", 10)
+	parent.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	m.add_child(v)
+	var l := Label.new()
+	l.text = title
+	l.add_theme_color_override("font_color", MenuKit.GOLD)
+	v.add_child(l)
+	return v
+
+func _btn(parent: Container, text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+func _chk(parent: Container, text: String, prop: String) -> CheckButton:
+	var c := CheckButton.new()
+	c.text = text
+	c.toggled.connect(func(v: bool): _set_gs_prop(prop, v))
+	parent.add_child(c)
+	return c
+
+func _gap(parent: Container) -> void:
+	var g := Control.new()
+	g.custom_minimum_size.y = 8
+	parent.add_child(g)
+
+## Remap page: controller and keyboard bindings side by side, opened from Controls.
+var _remap_panel: PanelContainer = null
+var _remap_back: Button = null
+
+func _build_remap_page(center: Container) -> void:
+	_remap_panel = PanelContainer.new()
+	_remap_panel.custom_minimum_size = Vector2(900, 0)
+	_remap_panel.visible = false
+	center.add_child(_remap_panel)
+	var root_vb := VBoxContainer.new()
+	root_vb.add_theme_constant_override("separation", 10)
+	_remap_panel.add_child(root_vb)
+	root_vb.add_child(MenuKit.make_heading("REMAP", 40))
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 18)
+	root_vb.add_child(cols)
+	var pad := _column(cols, "CONTROLLER  (select, then press a button)")
+	var kb := _column(cols, "KEYBOARD  (select, then press a key)")
+	for action_name in PAD_LABELS:
+		var pact := str(action_name)
+		_pad_btns[pact] = _btn(pad, "", func(): _start_pad_rebind(pact))
+	_btn(pad, "Reset Controller to Defaults", func():
+		var gs := get_node_or_null("/root/GameState")
+		if gs != null and gs.has_method("reset_padbinds"):
+			gs.reset_padbinds()
+			_persist()
+		_sync_from_state())
+	for action_name in ["jump", "boost", "guard", "draw_trigger", "construct_modifier"]:
+		var act := str(action_name)
+		_rebind_btns[act] = _btn(kb, "", func(): _start_rebind(act))
+	_btn(kb, "Reset Keyboard to Defaults", _on_reset_keybinds)
+	var note := Label.new()
+	note.text = "Fixed: move (left stick), draw (R2 + right stick), pause (Options / Start)."
+	note.add_theme_color_override("font_color", Color(0.6, 0.72, 0.9))
+	note.add_theme_font_size_override("font_size", 13)
+	kb.add_child(note)
+	_remap_back = _btn(root_vb, "Back", _close_remap)
+	_remap_back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_remap_back.custom_minimum_size.x = 200
+	var i := 0
+	for b in _remap_panel.find_children("*", "Button", true, false):
+		MenuKit.wire_button(b as Button, i)
 		i += 1
-	for l in vb.get_children():
-		if l is Label:
-			(l as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			(l as Label).add_theme_color_override("font_color", MenuKit.GOLD)
+
+func _open_remap() -> void:
+	_panel.visible = false
+	_remap_panel.visible = true
+	_sync_from_state()
+	var first: Button = _pad_btns.get("jump")
+	if first != null:
+		first.grab_focus()
+
+func _close_remap() -> void:
+	_pad_rebinding = ""
+	_rebinding_action = ""
+	_remap_panel.visible = false
+	_panel.visible = true
+	var rb := _panel.find_child("RemapBtn", true, false) as Button
+	if rb != null:
+		rb.grab_focus()
 
 func _open_tester() -> void:
 	_panel.visible = false
@@ -375,7 +370,7 @@ func _rebuild_controls() -> void:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 4)
 		var icons := HBoxContainer.new()
-		icons.custom_minimum_size = Vector2(150, 30)
+		icons.custom_minimum_size = Vector2(120, 26)
 		icons.alignment = BoxContainer.ALIGNMENT_END
 		for g in PromptsScript.glyphs_for(str(row[0]), dev):
 			var p := PromptsScript.ICON_DIR + g + ".png"
@@ -385,7 +380,7 @@ func _rebuild_controls() -> void:
 			tr.texture = load(p)
 			tr.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
 			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			tr.custom_minimum_size = Vector2(0, 30)
+			tr.custom_minimum_size = Vector2(0, 26)
 			icons.add_child(tr)
 		hb.add_child(icons)
 		var lb := Label.new()
@@ -444,19 +439,19 @@ func _sync_from_state() -> void:
 	for pact in _pad_btns.keys():
 		var pbtn: Button = _pad_btns[pact]
 		if _pad_rebinding == pact:
-			pbtn.text = "%s: [PRESS A BUTTON · OPTIONS/START CANCELS]" % PAD_LABELS[pact]
+			pbtn.text = "%s   ‹ press a button ›" % PAD_LABELS[pact]
 		else:
 			var idx: int = gs.pad_button_for(pact) if gs.has_method("pad_button_for") else -1
-			pbtn.text = "%s: [%s]" % [PAD_LABELS[pact], pad_button_name(idx)]
+			pbtn.text = "%s   ‹ %s ›" % [PAD_LABELS[pact], pad_button_name(idx)]
 	var labels := {"jump": "Jump", "boost": "Boost", "guard": "Guard/Parry", "draw_trigger": "Draw", "construct_modifier": "Overdrive"}
 	for act in _rebind_btns.keys():
 		var btn: Button = _rebind_btns[act]
 		if _rebinding_action == act:
-			btn.text = "%s: [PRESS ANY KEY · ESC TO CANCEL]" % labels.get(act, act)
+			btn.text = "%s   ‹ press a key ›" % labels.get(act, act)
 		else:
 			var code: int = int(gs.custom_keybinds.get(act, gs.DEFAULT_KEYBINDS.get(act, 0))) if "custom_keybinds" in gs else 0
 			var kname := OS.get_keycode_string(code) if code > 0 else "DEFAULT"
-			btn.text = "%s Key: [%s]" % [labels.get(act, act), kname]
+			btn.text = "%s   ‹ %s ›" % [labels.get(act, act), kname]
 
 func _set_gs_prop(prop: String, val: Variant) -> void:
 	var gs := get_node_or_null("/root/GameState")
