@@ -83,6 +83,7 @@ func save_state(state: Object, path: String = "") -> bool:
 		"colorblind_shapes": bool(state.colorblind_shapes) if "colorblind_shapes" in state else false,
 		"difficulty": str(state.difficulty) if "difficulty" in state else "standard",
 		"custom_keybinds": state.custom_keybinds.duplicate(true) if "custom_keybinds" in state else {},
+		"custom_padbinds": state.custom_padbinds.duplicate(true) if "custom_padbinds" in state else {},
 		"sfx_volume": float(state.sfx_volume),
 		"music_volume": float(state.music_volume),
 		"best_times": state.best_times.duplicate(true) if "best_times" in state else {},
@@ -145,6 +146,14 @@ func load_state(state: Object, path: String = "") -> bool:
 		state.custom_keybinds = kb.duplicate(true) if typeof(kb) == TYPE_DICTIONARY else {}
 		if state.has_method("apply_custom_keybinds"):
 			state.apply_custom_keybinds()
+	if "custom_padbinds" in state:
+		var pb = parsed.get("custom_padbinds", {})
+		state.custom_padbinds = {}
+		if typeof(pb) == TYPE_DICTIONARY:
+			for k in pb:
+				state.custom_padbinds[str(k)] = int(pb[k])  # JSON numbers load as floats
+		if state.has_method("apply_custom_padbinds"):
+			state.apply_custom_padbinds()
 	state.sfx_volume = clampf(_safe_float(parsed, "sfx_volume", 0.80), 0.0, 1.0)
 	state.music_volume = clampf(_safe_float(parsed, "music_volume", 0.45), 0.0, 1.0)
 	state.best_times = parsed.get("best_times", {}).duplicate(true) if typeof(parsed.get("best_times", null)) == TYPE_DICTIONARY else {}

@@ -30,12 +30,52 @@ var _deadzone_btn: Button = null
 var _sfx_btn: Button = null
 var _music_btn: Button = null
 var _rebind_btns: Dictionary = {}
+var _pad_btns: Dictionary = {}
+var _pad_rebinding: String = ""
+const PAD_LABELS := {"jump": "Jump", "boost": "Boost", "guard": "Parry / Guard", "cancel_draw": "Cancel drawing",
+	"construct_modifier": "Overdrive", "rule_prev": "Previous rule", "rule_next": "Next rule", "toggle_mode": "Hybrid / Raw"}
+const PS_NAMES := {0: "Cross", 1: "Circle", 2: "Square", 3: "Triangle", 4: "Share", 5: "PS", 6: "Options", 7: "L3", 8: "R3",
+	9: "L1", 10: "R1", 11: "D-Pad Up", 12: "D-Pad Down", 13: "D-Pad Left", 14: "D-Pad Right", 15: "Touchpad"}
+const XB_NAMES := {0: "A", 1: "B", 2: "X", 3: "Y", 4: "View", 5: "Guide", 6: "Menu", 7: "LS", 8: "RS",
+	9: "LB", 10: "RB", 11: "D-Pad Up", 12: "D-Pad Down", 13: "D-Pad Left", 14: "D-Pad Right", 15: "Share"}
 
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
 	visible = false
+
+func _input(event: InputEvent) -> void:
+	# Pad rebinding grabs the next face/shoulder/d-pad press before the menu can act on it.
+	if not is_open or _pad_rebinding == "":
+		return
+	if event is InputEventJoypadButton and event.pressed:
+		var btn := (event as InputEventJoypadButton).button_index
+		if btn != JOY_BUTTON_START:  # Start/Options stays pause; pressing it cancels
+			var gs := get_node_or_null("/root/GameState")
+			if gs != null and gs.has_method("rebind_action_pad"):
+				gs.rebind_action_pad(_pad_rebinding, btn)
+				_persist()
+		var done := _pad_rebinding
+		_pad_rebinding = ""
+		_sync_from_state()
+		get_viewport().set_input_as_handled()
+		if _pad_btns.has(done):
+			(_pad_btns[done] as Button).call_deferred("grab_focus")
+	elif event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+		_pad_rebinding = ""
+		_sync_from_state()
+		get_viewport().set_input_as_handled()
+
+func _start_pad_rebind(action_name: String) -> void:
+	_pad_rebinding = action_name
+	_sync_from_state()
+
+func pad_button_name(btn: int) -> String:
+	if btn < 0:
+		return "Trigger"
+	var names: Dictionary = PS_NAMES if PromptsScript.device() == "playstation" else XB_NAMES
+	return str(names.get(btn, "Button %d" % btn))
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Capture key press while live-rebinding an action
@@ -103,6 +143,7 @@ func open_menu() -> void:
 		tw.tween_property(_panel, "modulate:a", 1.0, 0.10)
 
 func close_menu() -> void:
+	_pad_rebinding = ""
 	if is_open:
 		MenuKit.sfx(self, "ui_back")
 	if _tester != null:
@@ -140,24 +181,35 @@ func _build_ui() -> void:
 
 	vb.add_child(MenuKit.make_heading("PAUSED", 44))
 
-	var top_row := HBoxContainer.new()
-	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_row.add_theme_constant_override("separation", 8)
+	var top_row := GridContainer.new()  # 2x2: Resume / Retry Arena / Restart Stage / Return to Hub
+	top_row.columns = 2
+	top_row.add_theme_constant_override("h_separation", 8)
+	top_row.add_theme_constant_override("v_separation", 6)
 	vb.add_child(top_row)
 
 	_resume_btn = Button.new()
 	_resume_btn.text = "Resume"
 	_resume_btn.pressed.connect(close_menu)
+	_resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(_resume_btn)
 
+	var retry_btn := Button.new()
+	retry_btn.name = "RetryArenaBtn"
+	retry_btn.text = "Retry Arena"
+	retry_btn.pressed.connect(_on_retry_arena)
+	retry_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(retry_btn)
+
 	var restart_btn := Button.new()
-	restart_btn.text = "Restart"
+	restart_btn.text = "Restart Stage"
 	restart_btn.pressed.connect(_on_restart)
+	restart_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(restart_btn)
 
 	var hub_btn := Button.new()
 	hub_btn.text = "Return to Hub"
 	hub_btn.pressed.connect(_on_hub)
+	hub_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(hub_btn)
 
 	_diff_btn = Button.new()
@@ -192,17 +244,17 @@ func _build_ui() -> void:
 	vb.add_child(_haptics_chk)
 
 	_calm_chk = CheckButton.new()
-	_calm_chk.text = "Calm Backdrop (play layer pops)"
+	_calm_chk.text = "Calm Backdrop"
 	_calm_chk.toggled.connect(func(v: bool): _set_gs_prop("calm_backdrop", v))
 	vb.add_child(_calm_chk)
 
 	_cb_chk = CheckButton.new()
-	_cb_chk.text = "Colorblind Telegraph Shapes"
+	_cb_chk.text = "Colorblind Warning Shapes"
 	_cb_chk.toggled.connect(func(v: bool): _set_gs_prop("colorblind_shapes", v))
 	vb.add_child(_cb_chk)
 
 	_inf_energy_chk = CheckButton.new()
-	_inf_energy_chk.text = "Assist: Infinite Energy"
+	_inf_energy_chk.text = "Infinite Energy (Assist)"
 	_inf_energy_chk.toggled.connect(func(v: bool): _set_gs_prop("infinite_energy", v))
 	vb.add_child(_inf_energy_chk)
 
@@ -234,7 +286,7 @@ func _build_ui() -> void:
 	vb.add_child(replay)
 
 	var kb_lbl := Label.new()
-	kb_lbl.text = "KEYBOARD REMAPPING (Click, then press a key)"
+	kb_lbl.text = "KEYBOARD REMAPPING (select, then press a key)"
 	kb_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	kb_lbl.modulate = Color(1.0, 0.84, 0.34)
 	vb.add_child(kb_lbl)
@@ -250,6 +302,25 @@ func _build_ui() -> void:
 	reset_kb.text = "Reset Keybinds to Defaults"
 	reset_kb.pressed.connect(_on_reset_keybinds)
 	vb.add_child(reset_kb)
+
+	var pad_lbl := Label.new()
+	pad_lbl.text = "CONTROLLER REMAPPING (select, then press a button)"
+	vb.add_child(pad_lbl)
+	for action_name in PAD_LABELS:
+		var pb := Button.new()
+		var pact := str(action_name)
+		pb.pressed.connect(func(): _start_pad_rebind(pact))
+		vb.add_child(pb)
+		_pad_btns[pact] = pb
+	var reset_pad := Button.new()
+	reset_pad.text = "Reset Controller to Defaults"
+	reset_pad.pressed.connect(func():
+		var gs := get_node_or_null("/root/GameState")
+		if gs != null and gs.has_method("reset_padbinds"):
+			gs.reset_padbinds()
+			_persist()
+		_sync_from_state())
+	vb.add_child(reset_pad)
 
 	var test_btn := Button.new()
 	test_btn.name = "ControllerTestBtn"
@@ -358,18 +429,25 @@ func _sync_from_state() -> void:
 	if _inf_energy_chk != null:
 		_inf_energy_chk.set_pressed_no_signal(bool(gs.infinite_energy))
 	if _diff_btn != null and "difficulty" in gs:
-		_diff_btn.text = "Difficulty: %s (Click to Cycle)" % str(gs.difficulty).to_upper()
+		_diff_btn.text = "Difficulty   ‹ %s ›" % str(gs.difficulty).to_upper()
 	if _mode_btn != null:
-		_mode_btn.text = "Draw Mode: %s (Click to Toggle)" % str(gs.mode).to_upper()
+		_mode_btn.text = "Draw Mode   ‹ %s ›" % str(gs.mode).to_upper()
 	if _assist_btn != null:
-		_assist_btn.text = "Hybrid Shape Assist: %s" % str(gs.assist).to_upper()
+		_assist_btn.text = "Shape Assist   ‹ %s ›" % str(gs.assist).to_upper()
 	if _deadzone_btn != null:
-		_deadzone_btn.text = "Stick Deadzone: %.2f" % float(gs.deadzone)
+		_deadzone_btn.text = "Stick Deadzone   ‹ %.2f ›" % float(gs.deadzone)
 	if _sfx_btn != null:
-		_sfx_btn.text = "SFX: %d%%" % int(round(float(gs.sfx_volume) * 100.0))
+		_sfx_btn.text = "SFX   ‹ %d%% ›" % int(round(float(gs.sfx_volume) * 100.0))
 	if _music_btn != null:
-		_music_btn.text = "Music: %d%%" % int(round(float(gs.music_volume) * 100.0))
+		_music_btn.text = "Music   ‹ %d%% ›" % int(round(float(gs.music_volume) * 100.0))
 
+	for pact in _pad_btns.keys():
+		var pbtn: Button = _pad_btns[pact]
+		if _pad_rebinding == pact:
+			pbtn.text = "%s: [PRESS A BUTTON · OPTIONS/START CANCELS]" % PAD_LABELS[pact]
+		else:
+			var idx: int = gs.pad_button_for(pact) if gs.has_method("pad_button_for") else -1
+			pbtn.text = "%s: [%s]" % [PAD_LABELS[pact], pad_button_name(idx)]
 	var labels := {"jump": "Jump", "boost": "Boost", "guard": "Guard/Parry", "draw_trigger": "Draw", "construct_modifier": "Overdrive"}
 	for act in _rebind_btns.keys():
 		var btn: Button = _rebind_btns[act]
@@ -466,6 +544,15 @@ func _persist() -> void:
 	var am := get_node_or_null("/root/AudioManager")
 	if am != null and am.has_method("_apply_volumes"):
 		am._apply_volumes()
+
+## Instant: reloads only the current arena/sector in place (no scene load, no wipe).
+func _on_retry_arena() -> void:
+	var stage := get_parent()
+	if stage != null and stage.has_method("load_sector") and "current_sector" in stage:
+		close_menu()
+		stage.load_sector(int(stage.current_sector))
+	else:
+		_on_restart()
 
 func _on_restart() -> void:
 	close_menu()

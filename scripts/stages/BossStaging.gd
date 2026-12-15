@@ -23,6 +23,9 @@ const RIMS := {"Kanon": Color(0.35, 0.7, 1.0), "Zippora": Color(1.0, 0.8, 0.35),
 
 var _card: Control = null
 var _card_key := ""
+## Bosses already introduced this session: retries skip the card + line and hold briefly.
+static var _seen := {}
+const RETRY_HOLD := 0.6
 var _card_t := -1.0
 var _font: Font = null
 
@@ -48,19 +51,22 @@ func _timer(sec: float, real_time: bool = false) -> SceneTreeTimer:
 func intro(boss: Node3D, key: String, dialogue: Node = null, intro_beat: String = "") -> void:
 	if boss == null or not is_inside_tree():
 		return
-	if dialogue != null and intro_beat != "" and dialogue.has_method("show_beat"):
+	var retry := _seen.has(key)
+	_seen[key] = true
+	var hold := RETRY_HOLD if retry else INTRO_HOLD
+	if not retry and dialogue != null and intro_beat != "" and dialogue.has_method("show_beat"):
 		_timer(INTRO_HOLD + 0.2).timeout.connect(func():
 			if is_instance_valid(dialogue):
 				dialogue.show_beat(intro_beat, 4.0))
 	_card_key = key
-	_card_t = 0.0
+	_card_t = -1.0 if retry else 0.0
 	var target := boss.position
 	boss.set_physics_process(false)
 	boss.position = target + Vector3(0, 3.6, 0)
 	var tw := create_tween()
 	tw.tween_property(boss, "position", target, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func(): _land(boss, key))
-	_timer(INTRO_HOLD).timeout.connect(func():
+	_timer(hold).timeout.connect(func():
 		if is_instance_valid(boss):
 			boss.set_physics_process(true))
 
