@@ -927,7 +927,7 @@ func _update_locomotion_anim(move_x: float) -> void:
 	elif not is_on_floor():
 		_set_anim("Jump_air")
 	elif absf(move_x) > 0.15:
-		_set_anim("Run_Anime")
+		_set_anim("Run")
 	else:
 		_set_anim("Idle_A")
 

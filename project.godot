@@ -14,6 +14,7 @@ AudioManager="*res://scripts/autoload/AudioManager.gd"
 JuiceManager="*res://scripts/autoload/JuiceManager.gd"
 SceneTransition="*res://scripts/autoload/SceneTransition.gd"
 InkOutlinePass="*res://scripts/visual/InkOutlinePass.gd"
+PlaytestLog="*res://scripts/autoload/PlaytestLog.gd"
 
 [display]
 window/size/viewport_width=1280

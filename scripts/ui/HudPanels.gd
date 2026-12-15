@@ -51,6 +51,8 @@ var _card_pop := 0.0
 var _card_shake := 0.0
 var _card_gold := 0.0
 var _was_drawing := false
+## Last finished stroke: the card keeps showing what the player drew through the cast verdict.
+var _last_stroke := PackedVector2Array()
 
 # Combat status (docs/refs/hud-production/ui/02-combat-status.png, cut into status/)
 const STATUS_ART := ART + "status/"
@@ -175,13 +177,19 @@ func _step_boss(dt: float) -> void:
 func notify_cast(shape: Dictionary, is_fresh: bool) -> void:
 	var raw := bool(shape.get("is_raw", false))
 	var kind := str(shape.get("type", "none"))
-	var icon: String = "raw" if raw else ({"line": "line", "arch": "crescent", "circle": "circle"}.get(kind, "line"))
-	var title: String = "RAW" if raw else ({"line": "LINE", "arch": "CRESCENT", "circle": "CIRCLE"}.get(kind, "CAST"))
-	_card_queue = [{"icon": icon, "title": title, "time": 0.55}]
+	var title: String = "RAW" if raw else kind.replace("_", " ").to_upper()
+	if title == "ARCH":
+		title = "CRESCENT"
+	if title == "" or title == "NONE":
+		title = "CAST"
+	# Show the player's own stroke when there is one (a quick-cast repeat has none: fall back to icons).
+	var has_stroke := _last_stroke.size() > 1
+	var shape_icon: String = "stroke" if has_stroke else ("raw" if raw else ({"line": "line", "arch": "crescent", "circle": "circle"}.get(kind, "quick_cast")))
+	_card_queue = [{"icon": shape_icon, "title": title, "time": 0.55}]
 	if is_fresh:
-		_card_queue.append({"icon": "fresh_ink", "title": "FRESH INK", "time": 0.9, "gold": true})
+		_card_queue.append({"icon": "stroke" if has_stroke else "fresh_ink", "title": "FRESH INK", "time": 0.9, "gold": true})
 	else:
-		_card_queue.append({"icon": "quick_cast", "title": "QUICK-CAST", "time": 0.7})
+		_card_queue.append({"icon": "stroke" if has_stroke else "quick_cast", "title": "QUICK-CAST", "time": 0.7})
 	_next_card()
 
 func notify_rejected(reason: String) -> void:
@@ -212,11 +220,15 @@ func _step_card(dt: float) -> void:
 	var p := _player()
 	var drawing := p != null and bool(p.get("is_drawing"))
 	if drawing and not _was_drawing:
+		_last_stroke = PackedVector2Array()
 		_card_queue.clear()
 		_card_timer = 0.0
 		_card_pop = 1.0
 	_was_drawing = drawing
 	if drawing:
+		var pts = p.get("stroke_points")
+		if pts is PackedVector2Array and (pts as PackedVector2Array).size() > 1:
+			_last_stroke = (pts as PackedVector2Array).duplicate()
 		_card_state = "drawing"
 		_card_title = "DRAWING"
 		return
@@ -249,6 +261,8 @@ func _draw_shape_card(o: Vector2) -> void:
 	var p := _player()
 	if _card_state == "drawing" and p != null and (p.get("stroke_points") as PackedVector2Array).size() > 1:
 		_draw_live_stroke(p.get("stroke_points"), well)
+	elif _card_state == "stroke" and _last_stroke.size() > 1:
+		_draw_live_stroke(_last_stroke, well)
 	elif shape_icons.has(_card_state):
 		var flash := Color(1, 1, 1).lerp(Color(2.2, 2.2, 2.2), _card_pop * 0.6)
 		draw_texture_rect(shape_icons[_card_state], well, false, flash)
