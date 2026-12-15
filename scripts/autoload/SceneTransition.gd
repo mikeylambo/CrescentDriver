@@ -11,8 +11,9 @@ var last_input_device: String = "keyboard" # "keyboard" | "playstation" | "xbox"
 var shaders_prewarmed: bool = false
 
 var _layer: CanvasLayer = null
-var _curtain: ColorRect = null
+var _curtain: Panel = null
 var _stripe: ColorRect = null
+var _logo: Label = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -21,10 +22,17 @@ func _ready() -> void:
 	_layer.layer = 30
 	add_child(_layer)
 
-	_curtain = ColorRect.new()
+	# Slanted navy plate with cyan + gold leading edges and the logo; wider than the screen so the
+	# slant never shows a gap while it covers.
+	_curtain = Panel.new()
 	_curtain.name = "Curtain"
-	_curtain.color = Color(0.04, 0.08, 0.16, 1.0)
-	_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.08, 0.16, 1.0)
+	sb.skew = Vector2(0.35, 0)
+	sb.border_color = Color(1.0, 0.78, 0.25)
+	sb.border_width_left = 10
+	sb.border_width_right = 10
+	_curtain.add_theme_stylebox_override("panel", sb)
 	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_curtain.visible = false
 	_layer.add_child(_curtain)
@@ -32,13 +40,19 @@ func _ready() -> void:
 	_stripe = ColorRect.new()
 	_stripe.name = "AccentStripe"
 	_stripe.color = Color(0.24, 0.92, 1.0, 0.95)
-	_stripe.custom_minimum_size = Vector2(18, 720)
-	_stripe.anchor_top = 0.0
-	_stripe.anchor_bottom = 1.0
-	_stripe.offset_left = 0.0
-	_stripe.offset_right = 18.0
 	_stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_curtain.add_child(_stripe)
+
+	_logo = Label.new()
+	_logo.name = "Logo"
+	_logo.text = "CRESCENT DRIVER"
+	_logo.add_theme_font_override("font", load("res://scripts/ui/HudPanels.gd").make_font(800, 88))
+	_logo.add_theme_font_size_override("font_size", 52)
+	_logo.add_theme_color_override("font_color", Color(0.97, 0.98, 1.0))
+	_logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_logo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_curtain.add_child(_logo)
 
 	prewarm_shaders()
 
@@ -87,18 +101,29 @@ func _run_wipe(scene_path: String) -> void:
 	var vp_w := get_viewport().get_visible_rect().size.x
 	if vp_w <= 10.0:
 		vp_w = 1280.0
+	var vp_h := get_viewport().get_visible_rect().size.y
+	var w := vp_w * 1.6  # slant overhang on both sides
+	_curtain.size = Vector2(w, vp_h)
+	_stripe.position = Vector2(w - 40.0, 0)
+	_stripe.size = Vector2(14, vp_h)
+	_logo.position = Vector2((w - vp_w) * 0.5, 0)
+	_logo.size = Vector2(vp_w, vp_h)
 	_curtain.visible = true
-	_curtain.position.x = -vp_w
+	_curtain.position.x = -w
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("play_sfx"):
+		am.play_sfx("boost")
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.tween_property(_curtain, "position:x", 0.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(_curtain, "position:x", -(w - vp_w) * 0.5, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	await tw.finished
 	if is_inside_tree():
 		get_tree().paused = false
 		get_tree().change_scene_to_file(scene_path)
+	await get_tree().create_timer(0.06, true, false, true).timeout  # hold on the logo a beat
 	var tw2 := create_tween()
 	tw2.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw2.tween_property(_curtain, "position:x", vp_w + 24.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw2.tween_property(_curtain, "position:x", vp_w + 24.0, 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await tw2.finished
 	if is_instance_valid(_curtain):
 		_curtain.visible = false

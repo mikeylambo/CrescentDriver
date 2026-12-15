@@ -58,6 +58,10 @@ var music_volume: float = 0.45
 var active_slot: int = 1
 var difficulty: String = "standard" # "story" | "standard" | "driven" | "raw_master"
 var custom_keybinds: Dictionary = {}
+## Pad remapping: action -> JoyButton index. Sticks and the R2 draw trigger stay fixed.
+const PAD_REMAPPABLE := ["jump", "boost", "guard", "cancel_draw", "construct_modifier", "rule_prev", "rule_next", "toggle_mode"]
+var custom_padbinds: Dictionary = {}
+var _default_pad_events: Dictionary = {}
 
 const DEFAULT_KEYBINDS := {
 	"jump": KEY_SPACE,
@@ -153,6 +157,65 @@ func rebind_action_key(action_name: String, keycode: int) -> bool:
 	custom_keybinds[action_name] = keycode
 	apply_custom_keybinds()
 	return true
+
+func _snapshot_default_pad() -> void:
+	if not _default_pad_events.is_empty():
+		return
+	for a in PAD_REMAPPABLE:
+		if not InputMap.has_action(a):
+			continue
+		var evs: Array = []
+		for ev in InputMap.action_get_events(a):
+			if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+				evs.append(ev.duplicate())
+		_default_pad_events[a] = evs
+
+## Current pad button for an action (-1 if it is on a trigger/axis by default).
+func pad_button_for(action_name: String) -> int:
+	if custom_padbinds.has(action_name):
+		return int(custom_padbinds[action_name])
+	_snapshot_default_pad()
+	for ev in _default_pad_events.get(action_name, []):
+		if ev is InputEventJoypadButton:
+			return (ev as InputEventJoypadButton).button_index
+	return -1
+
+## Binds a pad button; an action already on that button takes this action's old one (swap).
+func rebind_action_pad(action_name: String, button: int) -> bool:
+	if not action_name in PAD_REMAPPABLE or button < 0:
+		return false
+	_snapshot_default_pad()
+	var old := pad_button_for(action_name)
+	for other in PAD_REMAPPABLE:
+		if other != action_name and pad_button_for(other) == button:
+			if old >= 0:
+				custom_padbinds[other] = old
+			else:
+				custom_padbinds.erase(other)
+	custom_padbinds[action_name] = button
+	apply_custom_padbinds()
+	return true
+
+func reset_padbinds() -> void:
+	custom_padbinds.clear()
+	apply_custom_padbinds()
+
+func apply_custom_padbinds() -> void:
+	_snapshot_default_pad()
+	for a in PAD_REMAPPABLE:
+		if not InputMap.has_action(a):
+			continue
+		for ev in InputMap.action_get_events(a):
+			if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+				InputMap.action_erase_event(a, ev)
+		if custom_padbinds.has(a):
+			var jb := InputEventJoypadButton.new()
+			jb.button_index = int(custom_padbinds[a]) as JoyButton
+			jb.device = -1
+			InputMap.action_add_event(a, jb)
+		else:
+			for ev in _default_pad_events.get(a, []):
+				InputMap.action_add_event(a, ev.duplicate())
 
 func reset_keybinds() -> void:
 	custom_keybinds.clear()
