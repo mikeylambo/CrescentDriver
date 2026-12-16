@@ -8,6 +8,8 @@ const SAMPLE_RATE := 22050
 const DUCK_DB := -4.0
 const DUCK_DURATION := 0.35
 
+const PITCH_DRIFT := {"victory": 0.0, "dawn": 0.0, "boss_phase": 0.0, "ui_confirm": 0.01, "ui_back": 0.01, "parry": 0.015}
+
 var _streams: Dictionary = {}
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_cursor: int = 0
@@ -19,7 +21,7 @@ var sfx_play_count: int = 0
 
 func _ready() -> void:
 	_build_sfx_bank()
-	for i in range(6):
+	for i in range(10):
 		var p := AudioStreamPlayer.new()
 		p.name = "SfxVoice%d" % i
 		add_child(p)
@@ -68,6 +70,9 @@ func play_sfx(cue_name: String, duck_music: bool = false) -> void:
 	var player := _sfx_players[_sfx_cursor % _sfx_players.size()]
 	_sfx_cursor += 1
 	player.stream = _streams[cue_name]
+	# Small per-play pitch drift so rapid repeats (combo hits, UI scrolling) never sound machine-gunned.
+	var drift: float = PITCH_DRIFT.get(cue_name, 0.04)
+	player.pitch_scale = 1.0 + randf_range(-drift, drift)
 	if player.is_inside_tree():
 		player.play()
 
@@ -108,6 +113,24 @@ func play_victory(is_dawn: bool = false) -> void:
 	play_sfx("dawn" if is_dawn else "victory", false)
 	trigger_haptic(0.35, 0.35, 0.24)
 
+func play_ko() -> void:
+	play_sfx("ko", false)
+	trigger_haptic(0.45, 0.40, 0.12)
+
+func play_hurt() -> void:
+	play_sfx("hurt", true)
+	trigger_haptic(0.40, 0.55, 0.14)
+
+func play_shield_clank() -> void:
+	play_sfx("shield_clank", false)
+	trigger_haptic(0.20, 0.10, 0.06)
+
+func play_cast_reject() -> void:
+	play_sfx("cast_reject", false)
+
+func play_draw_start() -> void:
+	play_sfx("draw_start", false)
+
 func trigger_haptic(weak: float, strong: float, duration: float, device: int = -1) -> void:
 	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
 	if gs != null:
@@ -125,24 +148,103 @@ func has_cue(cue_name: String) -> bool:
 	return _streams.has(cue_name)
 
 func _build_sfx_bank() -> void:
-	_streams["boost"] = _synth_sweep(260.0, 780.0, 0.14, 0.35, 0.22)
-	_streams["cast_fresh"] = _synth_chord([587.33, 880.0, 1318.5], 0.16, 0.38)
-	_streams["cast_quick"] = _synth_sweep(640.0, 420.0, 0.09, 0.28, 0.05)
-	_streams["cast_raw"] = _synth_chord([440.0, 659.25, 987.77, 1318.5], 0.22, 0.42)
-	_streams["parry"] = _synth_chord([880.0, 1318.5, 1760.0], 0.26, 0.48)
-	_streams["guard_block"] = _synth_sweep(180.0, 75.0, 0.12, 0.42, 0.12)
-	_streams["radial_burst"] = _synth_chord([110.0, 220.0, 659.25, 1046.5], 0.28, 0.48)
-	_streams["hit_light"] = _synth_sweep(340.0, 140.0, 0.08, 0.32, 0.18)
-	_streams["hit_heavy"] = _synth_sweep(220.0, 65.0, 0.16, 0.46, 0.25)
-	_streams["boss_phase"] = _synth_chord([146.83, 220.0, 293.66, 440.0], 0.42, 0.46)
+	# Layered recipes: a noise click for the transient, a pitched body that drops, and soft saturation
+	# so impacts have weight instead of reading as test tones.
+	_streams["boost"] = _layered({"body": [300.0, 900.0], "dur": 0.16, "amp": 0.30, "noise": 0.30, "noise_hp": true, "click": 0.0})
+	_streams["cast_fresh"] = _bell([587.33, 880.0, 1318.5, 1760.0], 0.42, 0.46, 0.6)
+	_streams["cast_quick"] = _layered({"body": [700.0, 460.0], "dur": 0.10, "amp": 0.26, "noise": 0.10, "click": 0.4})
+	_streams["cast_raw"] = _bell([440.0, 659.25, 987.77, 1318.5], 0.50, 0.46, 1.2)
+	_streams["parry"] = _bell([1046.5, 1568.0, 2093.0, 2637.0], 0.55, 0.62, 0.3, 0.6)
+	_streams["guard_block"] = _layered({"body": [190.0, 80.0], "dur": 0.14, "amp": 0.42, "noise": 0.25, "click": 0.6, "drive": 2.0})
+	_streams["shield_clank"] = _bell([740.0, 1110.0, 1663.0], 0.16, 0.30, 0.0, 0.8)
+	_streams["radial_burst"] = _layered({"body": [140.0, 45.0], "dur": 0.42, "amp": 0.46, "noise": 0.35, "click": 0.5, "drive": 2.2, "tone": [659.25, 1046.5]})
+	_streams["hit_light"] = _layered({"body": [320.0, 120.0], "dur": 0.09, "amp": 0.40, "noise": 0.35, "click": 0.8, "drive": 1.8})
+	_streams["hit_heavy"] = _layered({"body": [210.0, 50.0], "dur": 0.20, "amp": 0.50, "noise": 0.40, "click": 1.0, "drive": 2.6})
+	_streams["ko"] = _layered({"body": [180.0, 38.0], "dur": 0.38, "amp": 0.52, "noise": 0.45, "click": 1.0, "drive": 3.0, "tone": [880.0, 1318.5]})
+	_streams["hurt"] = _layered({"body": [420.0, 140.0], "dur": 0.22, "amp": 0.44, "noise": 0.30, "click": 0.7, "drive": 2.4, "detune": 0.06})
+	_streams["cast_reject"] = _layered({"body": [240.0, 200.0], "dur": 0.12, "amp": 0.22, "noise": 0.05, "click": 0.0, "detune": 0.05})
+	_streams["draw_start"] = _layered({"body": [900.0, 1400.0], "dur": 0.07, "amp": 0.12, "noise": 0.15, "noise_hp": true, "click": 0.0})
+	_streams["boss_phase"] = _layered({"body": [110.0, 36.0], "dur": 0.9, "amp": 0.50, "noise": 0.30, "click": 1.0, "drive": 2.4, "tone": [220.0, 293.66, 440.0]})
 	_streams["victory"] = _synth_arpeggio([523.25, 659.25, 783.99, 1046.5], 0.10, 0.38)
 	_streams["dawn"] = _synth_arpeggio([440.0, 554.37, 659.25, 880.0, 1108.73], 0.12, 0.42)
 	_streams["ambient_loop"] = _synth_ambient_loop()
-	# Menu UI: short, quiet, pitched so move < confirm and back falls.
-	_streams["ui_move"] = _synth_sweep(1250.0, 1500.0, 0.035, 0.16, 0.0)
-	_streams["ui_confirm"] = _synth_chord([880.0, 1318.5], 0.10, 0.26)
+	# UI cues: tiny, soft, high, so menus feel responsive without fatigue.
+	_streams["ui_move"] = _bell([1760.0], 0.045, 0.12, 0.0)
+	_streams["ui_confirm"] = _synth_arpeggio([1046.5, 1568.0], 0.05, 0.22)
 	_streams["ui_back"] = _synth_sweep(700.0, 420.0, 0.07, 0.20, 0.0)
-	_streams["ui_deny"] = _synth_sweep(200.0, 160.0, 0.09, 0.26, 0.10)
+	_streams["ui_deny"] = _layered({"body": [200.0, 170.0], "dur": 0.10, "amp": 0.22, "noise": 0.05, "click": 0.0, "detune": 0.05})
+
+## One-shot impact voice. Keys: body [f0, f1] pitch drop, dur, amp, noise (mix), noise_hp (hissy
+## noise instead of thuddy), click (transient strength), drive (tanh saturation), tone (bright
+## partials ringing over the body), detune (second detuned body for a sour/hurt edge).
+func _layered(o: Dictionary) -> AudioStreamWAV:
+	var dur: float = o.get("dur", 0.15)
+	var n := maxi(1, int(SAMPLE_RATE * dur))
+	var f0: float = o["body"][0]
+	var f1: float = o["body"][1]
+	var amp: float = o.get("amp", 0.4)
+	var noise_mix: float = o.get("noise", 0.0)
+	var hp: bool = o.get("noise_hp", false)
+	var click: float = o.get("click", 0.0)
+	var drive: float = o.get("drive", 1.0)
+	var tones: Array = o.get("tone", [])
+	var detune: float = o.get("detune", 0.0)
+	var pcm := PackedByteArray()
+	pcm.resize(n * 2)
+	var ph := 0.0
+	var ph2 := 0.0
+	var seed_val := 7919
+	var lp := 0.0
+	var prev_n := 0.0
+	for i in range(n):
+		var t := float(i) / float(n)
+		var sec := float(i) / float(SAMPLE_RATE)
+		var freq := f1 + (f0 - f1) * exp(-t * 6.0)
+		ph += TAU * freq / float(SAMPLE_RATE)
+		ph2 += TAU * freq * (1.0 + detune) / float(SAMPLE_RATE)
+		seed_val = (seed_val * 1103515245 + 12345) & 0x7fffffff
+		var wn := (float(seed_val) / 1073741824.0) - 1.0
+		lp += (wn - lp) * 0.18
+		var nz := (wn - prev_n) * 0.7 if hp else lp * 2.2
+		prev_n = wn
+		var env := minf(1.0, t * 60.0) * pow(1.0 - t, 2.2)
+		var body := sin(ph)
+		if detune > 0.0:
+			body = (body + sin(ph2)) * 0.6
+		var v := body * (1.0 - noise_mix) + nz * noise_mix * exp(-t * 5.0)
+		v += wn * click * exp(-sec * 260.0)
+		var tv := 0.0
+		for f in tones:
+			tv += sin(TAU * float(f) * sec)
+		if tones.size() > 0:
+			v += tv / float(tones.size()) * 0.35 * exp(-t * 3.0)
+		v = tanh(v * drive) / tanh(drive) if drive > 1.0 else v
+		_put(pcm, i, v * env * amp)
+	return _make_wav(pcm)
+
+## Struck-metal / glass voice: inharmonic partials with staggered decay. shimmer adds slow vibrato.
+func _bell(freqs: Array, dur: float, amp: float, shimmer: float = 0.0, click: float = 0.3) -> AudioStreamWAV:
+	var n := maxi(1, int(SAMPLE_RATE * dur))
+	var pcm := PackedByteArray()
+	pcm.resize(n * 2)
+	var seed_val := 4241
+	for i in range(n):
+		var t := float(i) / float(n)
+		var sec := float(i) / float(SAMPLE_RATE)
+		var v := 0.0
+		for k in range(freqs.size()):
+			var f: float = float(freqs[k]) * (1.0 + 0.004 * shimmer * sin(TAU * 6.0 * sec))
+			v += sin(TAU * f * sec) * exp(-t * (3.0 + 2.5 * k)) / (1.0 + 0.4 * k)
+			v += 0.25 * sin(TAU * f * 2.76 * sec) * exp(-t * (9.0 + 3.0 * k)) / (1.0 + k)
+		seed_val = (seed_val * 1103515245 + 12345) & 0x7fffffff
+		v += ((float(seed_val) / 1073741824.0) - 1.0) * click * exp(-sec * 400.0)
+		_put(pcm, i, v / maxf(1.0, freqs.size() * 0.7) * minf(1.0, t * 200.0) * amp)
+	return _make_wav(pcm)
+
+func _put(pcm: PackedByteArray, i: int, sample: float) -> void:
+	var s16 := clampi(int(sample * 32767.0), -32768, 32767)
+	pcm[i * 2] = s16 & 0xFF
+	pcm[i * 2 + 1] = (s16 >> 8) & 0xFF
 
 func _make_wav(pcm: PackedByteArray, loop: bool = false) -> AudioStreamWAV:
 	var wav := AudioStreamWAV.new()
@@ -208,16 +310,26 @@ func _synth_arpeggio(freqs: Array, step_dur: float, amp: float) -> AudioStreamWA
 			pcm[idx * 2 + 1] = (s16 >> 8) & 0xFF
 	return _make_wav(pcm)
 
+## 8-second loop: four soft pad chords (Dm - Bb - F - C) over a low heartbeat pulse at 90 BPM.
+## Calm enough to sit under combat; the pulse keeps it moving.
 func _synth_ambient_loop() -> AudioStreamWAV:
-	var dur := 2.0
+	var dur := 8.0
 	var n := int(SAMPLE_RATE * dur)
 	var pcm := PackedByteArray()
 	pcm.resize(n * 2)
+	var chords := [[146.83, 220.0, 293.66, 349.23], [116.54, 233.08, 293.66, 349.23], [174.61, 261.63, 349.23, 440.0], [130.81, 261.63, 329.63, 392.0]]
+	var beat := 60.0 / 90.0
 	for i in range(n):
 		var sec := float(i) / float(SAMPLE_RATE)
-		var pulse := 0.65 + 0.35 * sin(TAU * 0.5 * sec)
-		var v := (0.55 * sin(TAU * 110.0 * sec) + 0.30 * sin(TAU * 165.0 * sec) + 0.15 * sin(TAU * 220.0 * sec)) * pulse * 0.14
-		var s16 := clampi(int(v * 32767.0), -32768, 32767)
-		pcm[i * 2] = s16 & 0xFF
-		pcm[i * 2 + 1] = (s16 >> 8) & 0xFF
+		var ci := int(sec / 2.0) % 4
+		var local := fmod(sec, 2.0)
+		var fade := minf(1.0, local * 3.0) * minf(1.0, (2.0 - local) * 3.0)
+		var pad := 0.0
+		for f in chords[ci]:
+			pad += sin(TAU * float(f) * sec) + 0.2 * sin(TAU * float(f) * 1.003 * sec)
+		pad *= 0.045 * fade * (0.8 + 0.2 * sin(TAU * 0.25 * sec))
+		var bt := fmod(sec, beat)
+		var kick := sin(TAU * (45.0 + 60.0 * exp(-bt * 30.0)) * bt) * exp(-bt * 9.0) * 0.16
+		var bass := sin(TAU * float(chords[ci][0]) * 0.5 * sec) * 0.06 * fade
+		_put(pcm, i, pad + kick + bass)
 	return _make_wav(pcm, true)

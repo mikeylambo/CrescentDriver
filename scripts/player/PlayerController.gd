@@ -326,6 +326,11 @@ func on_aerial_boost_refresh() -> void:
 	air_boosts = CombatResolverScript.apply_air_boost_refresh(air_boosts, cfg.air_boost_max)
 	air_boosts_changed.emit(air_boosts)
 
+func _reject_sound() -> void:
+	var am := _get_audio()
+	if am != null and am.has_method("play_cast_reject"):
+		am.play_cast_reject()
+
 func try_cast_stroke(points: PackedVector2Array, mode: String, is_fresh: bool, is_stick: bool = true) -> Dictionary:
 	var gs := _get_gs()
 	var assist_lvl: String = gs.assist if gs else "high"
@@ -334,11 +339,13 @@ func try_cast_stroke(points: PackedVector2Array, mode: String, is_fresh: bool, i
 	stroke_points.clear()
 	_update_draw_preview()
 	if shape.get("type", "none") == "none":
+		_reject_sound()
 		cast_rejected.emit("short_stroke")
 		return {"cast": false, "reason": "short_stroke"}
 	var cost: int = int(shape.get("cost", 0))
 	var inf_en: bool = gs.infinite_energy if gs else false
 	if not inf_en and energy < float(cost):
+		_reject_sound()
 		cast_rejected.emit("insufficient_energy")
 		return {"cast": false, "reason": "insufficient_energy"}
 	if not inf_en:
@@ -378,6 +385,7 @@ func quick_cast() -> Dictionary:
 	var cost: int = int(shape.get("cost", 12))
 	var inf_en: bool = gs.infinite_energy if gs else false
 	if not inf_en and energy < float(cost):
+		_reject_sound()
 		cast_rejected.emit("insufficient_energy")
 		return {"cast": false, "reason": "insufficient_energy"}
 	if not inf_en:
@@ -452,8 +460,8 @@ func apply_damage(amount: int) -> void:
 	integrity = clampi(integrity - scaled_dmg, 0, 100)
 	integrity_changed.emit(integrity)
 	var am_h := _get_audio()
-	if am_h != null and am_h.has_method("play_hit"):
-		am_h.play_hit(scaled_dmg >= 15)
+	if am_h != null and am_h.has_method("play_hurt"):
+		am_h.play_hurt()
 	var jm_h := _get_juice()
 	if jm_h != null and jm_h.has_method("on_player_hurt"):
 		jm_h.on_player_hurt(global_position if is_inside_tree() else position, scaled_dmg)
@@ -680,6 +688,9 @@ func _handle_draw_input(delta: float, pad: Dictionary = {}, cancel_pressed: bool
 		_rt_engaged = true
 		is_drawing = true
 		_draw_canceled = false
+		var am_d := _get_audio()
+		if am_d != null and am_d.has_method("play_draw_start"):
+			am_d.play_draw_start()
 		stroke_points.clear()
 		_rt_held_time = 0.0
 		_smoothed_valid = false

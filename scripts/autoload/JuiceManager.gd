@@ -189,8 +189,8 @@ func on_block(world_pos: Vector3) -> void:
 	spawn_vfx(world_pos, Color(0.78, 0.84, 0.95), 1.0, 0.2, 6)
 	spawn_callout(world_pos, "BLOCKED", Color(0.78, 0.84, 0.95), 0.85)
 	var am := get_node_or_null("/root/AudioManager")
-	if am != null and am.has_method("play_guard_block"):
-		am.play_guard_block()
+	if am != null and am.has_method("play_shield_clank"):
+		am.play_shield_clank()
 
 func on_parry(world_pos: Vector3) -> void:
 	last_event = "parry"

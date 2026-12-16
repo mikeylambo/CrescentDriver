@@ -180,8 +180,10 @@ func _check_radial_hits() -> void:
 				if jm_r != null and jm_r.has_method("on_impact"):
 					jm_r.on_impact(enemy.global_position, damage, is_fresh, shape_type == "raw", "KO!" if killed else "", ep - pos2)
 				var am_r := get_node_or_null("/root/AudioManager")
-				if am_r != null and am_r.has_method("play_hit"):
-					am_r.play_hit(killed or is_fresh)
+				if am_r != null and killed and am_r.has_method("play_ko"):
+					am_r.play_ko()
+				elif am_r != null and am_r.has_method("play_hit"):
+					am_r.play_hit(is_fresh)
 
 func _check_polyline_hits() -> void:
 	if not is_inside_tree() or pts.size() < 2:
@@ -202,8 +204,10 @@ func _check_polyline_hits() -> void:
 				if jm_p != null and jm_p.has_method("on_impact"):
 					jm_p.on_impact(Vector3(impact.x, impact.y, 0.0), damage, is_fresh, shape_type == "raw", "KO!" if killed else "", ep - pos2)
 				var am_p := get_node_or_null("/root/AudioManager")
-				if am_p != null and am_p.has_method("play_hit"):
-					am_p.play_hit(killed or is_fresh)
+				if am_p != null and killed and am_p.has_method("play_ko"):
+					am_p.play_ko()
+				elif am_p != null and am_p.has_method("play_hit"):
+					am_p.play_hit(is_fresh)
 
 func _closest_hit_point(target: Vector2, origin: Vector2, radius: float) -> Vector2:
 	for i in range(1, pts.size()):
