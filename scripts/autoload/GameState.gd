@@ -110,6 +110,10 @@ func cycle_rule(dir: int) -> String:
 func all_siblings_reconciled() -> bool:
 	return ricochet_unlocked and afterimage_unlocked and split_unlocked and construct_overdrive_unlocked
 
+## Which siblings are settled, derived from the persisted reward flags (no extra save field).
+func settled_siblings() -> Dictionary:
+	return {"kanon": ricochet_unlocked, "zippora": afterimage_unlocked, "hector": split_unlocked, "tyra": construct_overdrive_unlocked}
+
 func unlock_all_for_lab() -> void:
 	ricochet_unlocked = true
 	afterimage_unlocked = true

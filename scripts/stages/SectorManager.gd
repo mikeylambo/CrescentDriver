@@ -124,7 +124,7 @@ func load_sector(index: int) -> void:
 	match current_sector:
 		0, 1, 2: # Entry Skyway, Mirror Overpass, Sunrail Ascent — spawns come from data/districts/DistrictLayouts.gd
 			for entry in LayoutsScript.resolve("sunline", current_sector, _settled_siblings()):
-				_spawn_enemy(_enemy_script(str(entry["enemy"])), entry["pos"])
+				_spawn_enemy(LayoutsScript.enemy_script(str(entry["enemy"])), entry["pos"])
 		3: # Kanon's Deck — 2-phase boss duel
 			var kanon: Node3D = KanonScene.instantiate()
 			_active_entities.add_child(kanon)
@@ -153,18 +153,10 @@ func load_sector(index: int) -> void:
 			if _staging != null:
 				_staging.intro(kanon, "Kanon", _dialogue, "kanon_intro")
 
-func _enemy_script(key: String) -> Script:
-	match key:
-		"chaser": return ChaserScript
-		"shieldbearer": return ShieldbearerScript
-		"glider": return GliderScript
-		"lancer": return LancerScript
-	push_error("Unknown enemy key in district layout: " + key)
-	return ChaserScript
-
-## Which siblings are settled. No overlays exist yet, so this stays empty until GameState tracks it.
+## Which siblings are settled, from GameState's persisted reward flags (empty outside the tree).
 func _settled_siblings() -> Dictionary:
-	return {}
+	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+	return gs.settled_siblings() if gs != null and gs.has_method("settled_siblings") else {}
 
 func _spawn_enemy(script_res: Script, pos: Vector3) -> Node:
 	var e: Node3D = script_res.new()

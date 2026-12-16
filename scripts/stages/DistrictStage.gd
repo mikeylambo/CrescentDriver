@@ -3,6 +3,7 @@ extends Node3D
 ## Generic 4-sector District controller for Districts 2–4 (Pendulum Works, Canopy Terraces, Keystone Heights).
 
 const ChaserScript = preload("res://scripts/enemies/EnemyChaser.gd")
+const LayoutsScript = preload("res://data/districts/DistrictLayouts.gd")
 const HazardScript = preload("res://scripts/stages/Hazard.gd")
 const ShieldbearerScript = preload("res://scripts/enemies/EnemyShieldbearer.gd")
 const GliderScript = preload("res://scripts/enemies/EnemyGlider.gd")
@@ -175,36 +176,17 @@ func load_sector(index: int) -> void:
 
 	_spawn_sector_content()
 
+## Which siblings are settled, from GameState's persisted reward flags (empty outside the tree).
+func _settled_siblings() -> Dictionary:
+	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+	return gs.settled_siblings() if gs != null and gs.has_method("settled_siblings") else {}
+
 func _spawn_sector_content() -> void:
 	_spawn_sector_hazards()
 	match current_sector:
-		0:
-			if district_id == "pendulum":
-				_spawn_enemy(SwarmletScript, Vector3(0.5, 2.2, 0.0))
-				_spawn_enemy(SwarmletScript, Vector3(1.5, 2.6, 0.0))
-				_spawn_enemy(BumperScript, Vector3(3.4, 0.4, 0.0))
-			elif district_id == "canopy":
-				_spawn_enemy(TetherScript, Vector3(1.2, 1.4, 0.0))
-				_spawn_enemy(ChaserScript, Vector3(3.8, 0.4, 0.0))
-			else:
-				_spawn_enemy(DrafterScript, Vector3(2.2, 1.8, 0.0))
-				_spawn_enemy(ShieldbearerScript, Vector3(4.2, 0.45, 0.0))
-		1:
-			if district_id == "pendulum":
-				_spawn_enemy(BumperScript, Vector3(1.0, 0.4, 0.0))
-				_spawn_enemy(LancerScript, Vector3(3.6, 2.84, 0.0))
-				_spawn_enemy(SwarmletScript, Vector3(4.2, 3.2, 0.0))
-			elif district_id == "canopy":
-				_spawn_enemy(TetherScript, Vector3(0.8, 1.8, 0.0))
-				_spawn_enemy(ShieldbearerScript, Vector3(3.4, 0.45, 0.0))
-				_spawn_enemy(GliderScript, Vector3(2.4, 3.0, 0.0))
-			else:
-				_spawn_enemy(DrafterScript, Vector3(1.4, 2.2, 0.0))
-				_spawn_enemy(BumperScript, Vector3(3.8, 0.4, 0.0))
-				_spawn_enemy(LancerScript, Vector3(3.6, 2.84, 0.0))
-		2:
-			_spawn_enemy(GliderScript, Vector3(0.0, 2.6, 0.0))
-			_spawn_enemy(SwarmletScript if district_id == "pendulum" else (TetherScript if district_id == "canopy" else DrafterScript), Vector3(3.2, 2.8, 0.0))
+		0, 1, 2: # spawns come from data/districts/DistrictLayouts.gd
+			for entry in LayoutsScript.resolve(district_id, current_sector, _settled_siblings()):
+				_spawn_enemy(LayoutsScript.enemy_script(str(entry["enemy"])), entry["pos"])
 		3:
 			_pattern_tracker.reset()
 			var boss_scene: PackedScene = ZipporaScene if district_id == "pendulum" else (HectorScene if district_id == "canopy" else TyraScene)
