@@ -5,6 +5,12 @@ const SiblingRigScript = preload("res://scripts/visual/SiblingRig.gd")
 ## Kanon — Eldest Brother (Electric Blue · Sunline Skyway · Ricochet).
 ## Phase 1: Telegraphed electric-blue volleys + visible front mirror barrier.
 ## Phase 2 (<= 50% HP): 0.85s aura telegraph, faster 5-shot spreads, aerial dives, + 2 grounded Chaser adds.
+##
+## Readable openings (tuning pass 2026-12-16):
+## - Every volley has a visible wind-up (cannon charge pulse); aim locks at wind-up start, so moving dodges.
+## - Phase 1 mirror turns slowly: it only swings after you've stayed on the other side for SHIELD_TURN_DELAY.
+## - After each Phase 1 volley he vents: mirror lowered for VENT_TIME, so a front hit lands.
+## - Phase 2 dive: rises (tell), drops on your locked position, then sits winded for DIVE_RECOVER.
 
 const ChaserScript = preload("res://scripts/enemies/EnemyChaser.gd")
 
@@ -20,6 +26,28 @@ var _phase_telegraph_timer: float = 0.0
 var _spawned_adds: Array[Node] = []
 var _shield_mesh: MeshInstance3D = null
 var _visual_root: Node3D = null
+
+const WINDUP_P1 := 0.55
+const WINDUP_P2 := 0.40
+const VENT_TIME := 0.9
+const SHIELD_TURN_DELAY := 0.45
+const DIVE_EVERY := 3
+const DIVE_TELL := 0.65
+const DIVE_DROP := 0.32
+const DIVE_RECOVER := 0.95
+const DIVE_RETURN := 0.55
+
+var _windup: float = 0.0
+var _aim_ang: float = 0.0
+var _vent: float = 0.0
+var _turn_t: float = 0.0
+var _volleys_since_dive: int = 0
+## "", "tell", "drop", "recover", "return"
+var dive_state: String = ""
+var _dive_t: float = 0.0
+var _dive_from: Vector3 = Vector3.ZERO
+var _dive_to: Vector3 = Vector3.ZERO
+var _facing: float = -1.0
 
 func _init() -> void:
 	max_hp = 480
@@ -89,6 +117,12 @@ func reset_encounter() -> void:
 	_phase_telegraph_timer = 0.0
 	stagger_timer = 0.0
 	shield_dir_x = -1.0
+	_windup = 0.0
+	_vent = 0.0
+	_turn_t = 0.0
+	_volleys_since_dive = 0
+	dive_state = ""
+	_dive_t = 0.0
 	if _shield_mesh != null:
 		_shield_mesh.visible = true
 	if is_inside_tree():
@@ -117,6 +151,9 @@ func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radia
 		phase = 2
 		_phase_telegraph_timer = 0.85
 		shield_dir_x = 0.0
+		_windup = 0.0
+		_vent = 0.0
+		_volleys_since_dive = 0
 		if _shield_mesh != null:
 			_shield_mesh.visible = false
 		phase_changed.emit(2)
@@ -147,6 +184,9 @@ func _spawn_phase2_adds() -> void:
 		ch.global_position = Vector3(home_pos.x + ox, 0.4, 0.0)
 		_spawned_adds.append(ch)
 
+func is_vulnerable_front() -> bool:
+	return phase == 2 or _vent > 0.0
+
 func _physics_process(delta: float) -> void:
 	if stagger_timer > 0.0:
 		stagger_timer = maxf(0.0, stagger_timer - delta)
@@ -155,31 +195,141 @@ func _physics_process(delta: float) -> void:
 	if _phase_telegraph_timer > 0.0:
 		_phase_telegraph_timer = maxf(0.0, _phase_telegraph_timer - delta)
 		return
-	var spd := 1.35 if phase == 2 else 0.75
-	global_position.x = home_pos.x + sin(_clock * spd) * 1.6
-	global_position.y = home_pos.y + sin(_clock * 1.15) * 0.9
+	var p := _find_player()
+	if dive_state != "":
+		_update_dive(delta, p)
+	else:
+		var spd := 1.35 if phase == 2 else 0.75
+		global_position.x = home_pos.x + sin(_clock * spd) * 1.6
+		global_position.y = home_pos.y + sin(_clock * 1.15) * 0.9
 	global_position.z = 0.0
 
-	var p := _find_player()
 	if p != null:
 		var dir_to_p := signf(p.global_position.x - global_position.x)
-		if dir_to_p != 0.0:
-			if phase == 1:
-				shield_dir_x = dir_to_p
-			if _visual_root != null:
-				_visual_root.scale.x = -dir_to_p
+		if phase == 1:
+			_update_shield(delta, dir_to_p)
+		elif dir_to_p != 0.0 and dive_state == "":
+			_facing = dir_to_p
 		var dist := Vector2(global_position.x - p.global_position.x, global_position.y - (p.global_position.y + 0.46)).length()
-		if dist < hit_radius + 0.30:
+		# No contact damage while winded after a dive: that's the punish window.
+		if dist < hit_radius + 0.30 and dive_state != "recover":
 			p.receive_hit("melee", contact_damage, self)
+	_update_visual()
 
+	if dive_state != "":
+		return
+	if _windup > 0.0:
+		_windup -= delta
+		if _windup <= 0.0:
+			_fire_volley()
+		return
 	_volley_timer -= delta
 	if _volley_timer <= 0.0 and p != null:
-		var angles: Array[float] = []
-		angles.assign([-0.4, -0.2, 0.0, 0.2, 0.4] if phase == 2 else [-0.24, 0.0, 0.24])
+		if phase == 2 and _volleys_since_dive >= DIVE_EVERY:
+			_start_dive(p)
+			return
+		_windup = WINDUP_P2 if phase == 2 else WINDUP_P1
 		var base_dir := Vector2(p.global_position.x - global_position.x, (p.global_position.y + 0.45) - global_position.y).normalized()
-		var base_ang := atan2(base_dir.y, base_dir.x)
-		var p_spd := 3.1 if phase == 2 else 2.5
-		for a in angles:
-			var ang := base_ang + a
-			_fire_projectile(Vector2(cos(ang), sin(ang)), p_spd, 14, Color(0.0, 0.68, 1.0))
-		_volley_timer = 1.35 if phase == 2 else 2.10
+		_aim_ang = atan2(base_dir.y, base_dir.x)
+		if phase == 1:
+			_force_face(signf(base_dir.x))
+
+## Mirror only swings after the player has held the other side for SHIELD_TURN_DELAY; lowered while venting.
+func _update_shield(delta: float, dir_to_p: float) -> void:
+	if _vent > 0.0:
+		_vent = maxf(0.0, _vent - delta)
+		shield_dir_x = 0.0
+		if _shield_mesh != null:
+			_shield_mesh.visible = _vent <= 0.0
+		if _vent <= 0.0:
+			shield_dir_x = _facing
+		return
+	if dir_to_p != 0.0 and dir_to_p != _facing:
+		_turn_t += delta
+		if _turn_t >= SHIELD_TURN_DELAY:
+			_force_face(dir_to_p)
+	else:
+		_turn_t = 0.0
+	shield_dir_x = _facing
+
+func _force_face(dir: float) -> void:
+	if dir == 0.0:
+		return
+	_facing = dir
+	_turn_t = 0.0
+	if phase == 1 and _vent <= 0.0:
+		shield_dir_x = dir
+
+func _fire_volley() -> void:
+	var angles: Array[float] = []
+	angles.assign([-0.4, -0.2, 0.0, 0.2, 0.4] if phase == 2 else [-0.24, 0.0, 0.24])
+	var p_spd := 3.1 if phase == 2 else 2.5
+	for a in angles:
+		var ang := _aim_ang + a
+		_fire_projectile(Vector2(cos(ang), sin(ang)), p_spd, 14, Color(0.0, 0.68, 1.0))
+	_volley_timer = 1.35 if phase == 2 else 2.10
+	_volleys_since_dive += 1
+	if phase == 1:
+		_vent = VENT_TIME
+		shield_dir_x = 0.0
+		if _shield_mesh != null:
+			_shield_mesh.visible = false
+
+func _start_dive(p: Node3D) -> void:
+	dive_state = "tell"
+	_dive_t = 0.0
+	_volleys_since_dive = 0
+	_dive_from = global_position
+	_dive_to = Vector3(p.global_position.x, p.global_position.y + 0.45, 0.0)
+	_facing = signf(_dive_to.x - _dive_from.x) if _dive_to.x != _dive_from.x else _facing
+	var jm := get_node_or_null("/root/JuiceManager") if is_inside_tree() else null
+	if jm != null and jm.has_method("spawn_vfx"):
+		jm.spawn_vfx(global_position, Color(0.45, 0.96, 1.0), 1.6, DIVE_TELL, 8)
+
+func _update_dive(delta: float, _p: Node3D) -> void:
+	_dive_t += delta
+	match dive_state:
+		"tell":
+			# Rise and shiver: the "here it comes" read.
+			var k := minf(1.0, _dive_t / DIVE_TELL)
+			global_position = _dive_from + Vector3(sin(_dive_t * 70.0) * 0.04, 0.7 * k, 0.0)
+			if _dive_t >= DIVE_TELL:
+				_dive_from = global_position
+				dive_state = "drop"
+				_dive_t = 0.0
+		"drop":
+			var k := minf(1.0, _dive_t / DIVE_DROP)
+			global_position = _dive_from.lerp(_dive_to, k * k)
+			if _dive_t >= DIVE_DROP:
+				dive_state = "recover"
+				_dive_t = 0.0
+				var jm := get_node_or_null("/root/JuiceManager") if is_inside_tree() else null
+				if jm != null and jm.has_method("trigger_shake"):
+					jm.trigger_shake(0.12, 0.14)
+		"recover":
+			if _dive_t >= DIVE_RECOVER:
+				dive_state = "return"
+				_dive_t = 0.0
+				_dive_from = global_position
+		"return":
+			var k := minf(1.0, _dive_t / DIVE_RETURN)
+			var spd := 1.35
+			var path := Vector3(home_pos.x + sin(_clock * spd) * 1.6, home_pos.y + sin(_clock * 1.15) * 0.9, 0.0)
+			global_position = _dive_from.lerp(path, k * k * (3.0 - 2.0 * k))
+			if _dive_t >= DIVE_RETURN:
+				dive_state = ""
+				_volley_timer = 0.9
+
+## Facing + tells: cannon charge pulses during wind-up, winded droop during dive recovery.
+func _update_visual() -> void:
+	if _visual_root == null:
+		return
+	var s := 1.0
+	if _windup > 0.0:
+		var w := WINDUP_P2 if phase == 2 else WINDUP_P1
+		var k := 1.0 - _windup / w
+		s = 1.0 + 0.10 * k + 0.03 * sin(_clock * 60.0) * k
+	var sy := s
+	if dive_state == "recover":
+		sy = 0.86
+	_visual_root.scale = Vector3(-_facing * s, sy, s)
