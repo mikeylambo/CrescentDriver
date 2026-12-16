@@ -55,7 +55,7 @@ func _test_deferred_minors(r) -> void:
 func _test_audio_manager(r) -> void:
 	var am = load("res://scripts/autoload/AudioManager.gd").new()
 	am._ready()
-	for cue in ["boost", "cast_fresh", "cast_quick", "cast_raw", "parry", "guard_block", "radial_burst", "hit_light", "hit_heavy", "boss_phase", "victory", "dawn", "ambient_loop"]:
+	for cue in ["boost", "cast_fresh", "cast_quick", "cast_raw", "parry", "guard_block", "radial_burst", "hit_light", "hit_heavy", "boss_phase", "victory", "dawn", "ambient_loop", "ko", "hurt", "shield_clank", "cast_reject", "draw_start"]:
 		r.assert_true(am.has_cue(cue), "AudioManager synthesizes cue: " + cue)
 	am.play_parry()
 	r.assert_eq(am.last_sfx_played, "parry", "AudioManager.play_parry triggers parry cue")
