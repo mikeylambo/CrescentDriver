@@ -6,6 +6,7 @@ const ChaserScript = preload("res://scripts/enemies/EnemyChaser.gd")
 const ShieldbearerScript = preload("res://scripts/enemies/EnemyShieldbearer.gd")
 const GliderScript = preload("res://scripts/enemies/EnemyGlider.gd")
 const LancerScript = preload("res://scripts/enemies/EnemyLancer.gd")
+const LayoutsScript = preload("res://data/districts/DistrictLayouts.gd")
 const BossStagingScript = preload("res://scripts/stages/BossStaging.gd")
 const KanonScene = preload("res://scenes/boss/KanonBoss.tscn")
 const ParallaxScript = preload("res://scripts/visual/ParallaxBackdrop.gd")
@@ -121,18 +122,9 @@ func load_sector(index: int) -> void:
 		player.reset_for_sector(spawn)
 
 	match current_sector:
-		0: # Entry Skyway — Chasers warm-up
-			_spawn_enemy(ChaserScript, Vector3(0.5, 0.4, 0.0))
-			_spawn_enemy(ChaserScript, Vector3(2.8, 0.4, 0.0))
-			_spawn_enemy(ChaserScript, Vector3(4.6, 0.4, 0.0))
-		1: # Mirror Overpass — Shieldbearers + Glider + Lancer perched on UpperPlatRight
-			_spawn_enemy(ShieldbearerScript, Vector3(0.8, 0.45, 0.0))
-			_spawn_enemy(ShieldbearerScript, Vector3(4.2, 0.45, 0.0))
-			_spawn_enemy(GliderScript, Vector3(2.0, 2.7, 0.0))
-			_spawn_enemy(LancerScript, Vector3(3.6, 2.84, 0.0))
-		2: # Sunrail Ascent — Pit-gap vertical platforming + high Gliders
-			_spawn_enemy(GliderScript, Vector3(0.0, 2.6, 0.0))
-			_spawn_enemy(GliderScript, Vector3(3.6, 3.6, 0.0))
+		0, 1, 2: # Entry Skyway, Mirror Overpass, Sunrail Ascent — spawns come from data/districts/DistrictLayouts.gd
+			for entry in LayoutsScript.resolve("sunline", current_sector, _settled_siblings()):
+				_spawn_enemy(_enemy_script(str(entry["enemy"])), entry["pos"])
 		3: # Kanon's Deck — 2-phase boss duel
 			var kanon: Node3D = KanonScene.instantiate()
 			_active_entities.add_child(kanon)
@@ -160,6 +152,19 @@ func load_sector(index: int) -> void:
 			_boss_node = kanon
 			if _staging != null:
 				_staging.intro(kanon, "Kanon", _dialogue, "kanon_intro")
+
+func _enemy_script(key: String) -> Script:
+	match key:
+		"chaser": return ChaserScript
+		"shieldbearer": return ShieldbearerScript
+		"glider": return GliderScript
+		"lancer": return LancerScript
+	push_error("Unknown enemy key in district layout: " + key)
+	return ChaserScript
+
+## Which siblings are settled. No overlays exist yet, so this stays empty until GameState tracks it.
+func _settled_siblings() -> Dictionary:
+	return {}
 
 func _spawn_enemy(script_res: Script, pos: Vector3) -> Node:
 	var e: Node3D = script_res.new()
