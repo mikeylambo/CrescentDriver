@@ -108,7 +108,10 @@ static func _analyze_stick(s: PackedVector2Array, assist: String, costs: Diction
 		if abs_sweep >= loop_threshold:
 			type = "circle"
 			name = "Pulse Ring"
-		elif abs_sweep > 1.85 and abs_sweep < 4.0 and a.x * b.x < -0.23 and absf(a.y - b.y) < 0.65 and top < minf(a.y, b.y) - 0.35:
+		# Endpoint sides by direction, not raw x: the first/last samples are often caught while the
+		# thumb is still easing out/in (radius ~0.45), which made full-width arcs read as crescents.
+		# Identical to v0.5 for full-deflection strokes.
+		elif abs_sweep > 1.85 and abs_sweep < 4.0 and a.normalized().x * b.normalized().x < -0.23 and absf(a.y - b.y) < 0.65 and top < minf(a.y, b.y) - 0.35:
 			type = "arch"
 			name = "Arc Bridge"
 		var extent := TAU if type == "circle" else minf(abs_sweep, 4.2)
