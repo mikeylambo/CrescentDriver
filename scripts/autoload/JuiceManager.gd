@@ -14,6 +14,11 @@ var _shake_duration: float = 0.0
 var _shake_intensity: float = 0.0
 var _shake_seed: int = 42
 
+## Directional camera kick: an offset along the hit direction that springs back (reads as weight,
+## where random shake reads as noise). Summed with shake.
+var _kick := Vector2.ZERO
+const KICK_DECAY := 18.0
+
 var _flash_layer: CanvasLayer = null
 var _flash_rect: ColorRect = null
 var _flash_timer: float = 0.0
@@ -57,22 +62,24 @@ func _process(delta: float) -> void:
 
 	var real_dt := delta / maxf(0.05, Engine.time_scale)
 
-	# 2. Camera shake decay
+	# 2. Camera shake + directional kick
+	var shake_off := Vector2.ZERO
 	if _shake_timer > 0.0:
 		_shake_timer = maxf(0.0, _shake_timer - real_dt)
-		var cam := get_viewport().get_camera_3d() if is_inside_tree() and get_viewport() != null else null
-		if cam != null:
-			if _shake_timer <= 0.0:
-				cam.h_offset = 0.0
-				cam.v_offset = 0.0
-			else:
-				var falloff := _shake_timer / maxf(0.01, _shake_duration)
-				_shake_seed = (_shake_seed * 1103515245 + 12345) & 0x7fffffff
-				var rx := (float(_shake_seed & 0xFFFF) / 32767.5) - 1.0
-				_shake_seed = (_shake_seed * 1103515245 + 12345) & 0x7fffffff
-				var ry := (float(_shake_seed & 0xFFFF) / 32767.5) - 1.0
-				cam.h_offset = rx * _shake_intensity * falloff
-				cam.v_offset = ry * _shake_intensity * falloff
+		if _shake_timer > 0.0:
+			var falloff := _shake_timer / maxf(0.01, _shake_duration)
+			_shake_seed = (_shake_seed * 1103515245 + 12345) & 0x7fffffff
+			var rx := (float(_shake_seed & 0xFFFF) / 32767.5) - 1.0
+			_shake_seed = (_shake_seed * 1103515245 + 12345) & 0x7fffffff
+			var ry := (float(_shake_seed & 0xFFFF) / 32767.5) - 1.0
+			shake_off = Vector2(rx, ry) * _shake_intensity * falloff
+	_kick = _kick.lerp(Vector2.ZERO, clampf(real_dt * KICK_DECAY, 0.0, 1.0))
+	if _kick.length() < 0.002:
+		_kick = Vector2.ZERO
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() and get_viewport() != null else null
+	if cam != null and (shake_off != Vector2.ZERO or _kick != Vector2.ZERO or cam.h_offset != 0.0 or cam.v_offset != 0.0):
+		cam.h_offset = shake_off.x + _kick.x
+		cam.v_offset = shake_off.y + _kick.y
 
 	# 3. Screen flash decay
 	if _flash_timer > 0.0 and _flash_rect != null:
@@ -104,6 +111,14 @@ func trigger_shake(intensity: float, duration: float = 0.16) -> void:
 	_shake_intensity = maxf(_shake_intensity, intensity)
 	_shake_duration = maxf(0.05, duration)
 	_shake_timer = maxf(_shake_timer, _shake_duration)
+
+func trigger_kick(dir: Vector2, amount: float) -> void:
+	var gs := _get_gs()
+	if gs != null and "reduce_shake" in gs and bool(gs.reduce_shake):
+		amount *= 0.25
+	if dir.length_squared() < 0.0001:
+		return
+	_kick += dir.normalized() * amount
 
 func trigger_flash(color: Color, alpha: float = 0.22, duration: float = 0.14) -> void:
 	var gs := _get_gs()
@@ -141,18 +156,41 @@ func on_boost(world_pos: Vector3) -> void:
 	trigger_shake(0.06, 0.10)
 	spawn_vfx(world_pos + Vector3(0.0, 0.42, 0.0), Color(0.28, 0.95, 1.0), 1.15, 0.22, 6)
 
-func on_impact(world_pos: Vector3, damage: int, is_fresh: bool, is_raw: bool = false, tag: String = "") -> void:
+## Hit-stop scales with weight: quick-cast < Fresh Ink / Raw < KO. Fresh Ink also kicks harder and
+## throws more shards, so the craft bonus (+25% damage) is felt, not just read.
+func on_impact(world_pos: Vector3, damage: int, is_fresh: bool, is_raw: bool = false, tag: String = "", hit_dir: Vector2 = Vector2.ZERO) -> void:
 	last_event = "impact_fresh" if is_fresh else "impact_quick"
+	var ko := tag.begins_with("KO")
+	var heavy := is_fresh or is_raw
 	var col := Color(1.0, 0.84, 0.22) if is_fresh else Color(0.32, 0.92, 1.0)
 	if is_raw:
 		col = Color(0.76, 0.48, 1.0)
-	trigger_hitstop(0.055 if (is_fresh or is_raw) else 0.030)
-	trigger_shake(0.14 if (is_fresh or is_raw) else 0.07, 0.14)
+	var stop := (0.055 if heavy else 0.032) + clampf(float(damage - 20) * 0.0008, 0.0, 0.02)
+	if ko:
+		stop += 0.03
+		last_event = "impact_ko"
+	trigger_hitstop(stop)
+	trigger_shake(0.10 if heavy else 0.05, 0.12)
+	trigger_kick(hit_dir, (0.10 if heavy else 0.05) + (0.06 if ko else 0.0))
 	spawn_vfx(world_pos, col, 1.65 if is_fresh else 1.20, 0.28, 8 if is_fresh else 5)
+	if ko:
+		# KO finish: a white burst under the coloured one, so a kill reads as distinct from a hit.
+		spawn_vfx(world_pos, Color(1, 1, 1), 2.4, 0.36, 12)
 	var label_txt := "-%d%s" % [damage, (" FRESH!" if is_fresh else "")]
 	if tag != "":
 		label_txt = "%s  -%d" % [tag, damage]
-	spawn_callout(world_pos, label_txt, col, 1.12 if is_fresh else 0.92)
+	spawn_callout(world_pos, label_txt, col, (1.12 if is_fresh else 0.92) * (1.2 if ko else 1.0))
+
+## Directional shield caught the hit: grey sparks, a short clank and a BLOCKED tag.
+func on_block(world_pos: Vector3) -> void:
+	last_event = "block"
+	trigger_hitstop(0.02)
+	trigger_shake(0.04, 0.08)
+	spawn_vfx(world_pos, Color(0.78, 0.84, 0.95), 1.0, 0.2, 6)
+	spawn_callout(world_pos, "BLOCKED", Color(0.78, 0.84, 0.95), 0.85)
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("play_guard_block"):
+		am.play_guard_block()
 
 func on_parry(world_pos: Vector3) -> void:
 	last_event = "parry"

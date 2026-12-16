@@ -73,6 +73,7 @@ func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radia
 	if hp <= 0:
 		return false
 	hp = maxi(0, hp - damage)
+	_hit_react(impact_pos, damage)
 	hp_changed.emit(hp, max_hp)
 	if phase == 1 and hp > 0 and hp <= max_hp / 2:
 		phase = 2
