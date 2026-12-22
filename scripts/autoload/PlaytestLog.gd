@@ -10,12 +10,18 @@ const REDRAW_WINDOW := 1.5  # a new draw this soon after a cast suggests the cas
 
 const FRAME_BUDGET_MS := 17.5  # 60 FPS plus timer jitter
 const PERF_WARMUP := 1.0       # skip scene load / shader compile
+const SAVE_DIR := "user://playtest"
+const SHORT_RUN_S := 30.0
 const SIM_BUDGET_MS := 2.0     # GDD §36 gameplay sim step
 
 var session := {}
 var _frame_ms := PackedFloat32Array()
 var _sim_ms := PackedFloat32Array()
 var _last_usec := 0
+var _arena := {}        # arena number -> [frames, total ms]
+var _slow_ms := 0.0    # real time spent in hit-stop / slow motion
+var _freezes := 0      # gaps over 0.5 s (loading, or a tab switch)
+var _worst_ms := 0.0
 var _player: Node = null
 var _scene_t0 := 0.0
 var _draw_t0 := -1.0
@@ -43,6 +49,10 @@ func _reset(scene_name: String) -> void:
 	_scene_t0 = _now()
 	_frame_ms.clear()
 	_sim_ms.clear()
+	_arena.clear()
+	_slow_ms = 0.0
+	_freezes = 0
+	_worst_ms = 0.0
 	_last_usec = 0
 
 func _on_node_added(n: Node) -> void:
@@ -70,11 +80,22 @@ func _on_hp(hp: int) -> void:
 func _sample_frame() -> void:
 	var now := Time.get_ticks_usec()
 	var ms := (now - _last_usec) / 1000.0
-	var valid := _last_usec > 0 and ms < 500.0 and not get_tree().paused and _now() - _scene_t0 > PERF_WARMUP
+	var running := _last_usec > 0 and not get_tree().paused and _now() - _scene_t0 > PERF_WARMUP
+	var valid := running and ms < 500.0
 	_last_usec = now
+	if running:
+		_worst_ms = maxf(_worst_ms, ms)
+		_freezes += 1 if ms >= 500.0 else 0
 	if valid and _frame_ms.size() < 60 * 60 * 20:
 		_frame_ms.append(ms)
 		_sim_ms.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+		if Engine.time_scale < 0.99:
+			_slow_ms += ms
+		var scene := get_tree().current_scene
+		if scene != null and "current_sector" in scene:
+			var a: Array = _arena.get_or_add(str(int(scene.current_sector) + 1), [0, 0.0])
+			a[0] += 1
+			a[1] += ms
 
 static func perf_stats(frames: PackedFloat32Array, sim: PackedFloat32Array) -> Dictionary:
 	if frames.is_empty():
@@ -102,17 +123,30 @@ static func perf_stats(frames: PackedFloat32Array, sim: PackedFloat32Array) -> D
 		"sim_ms_peak": snappedf(q[q.size() / 2], 0.01) if not q.is_empty() else 0.0,
 	}
 
-func _perf_line() -> String:
+func _capture_perf() -> void:
 	var p := perf_stats(_frame_ms, _sim_ms)
 	session["perf"] = p
 	if p.is_empty():
-		return "performance: not enough frames"
+		return
 	var win := DisplayServer.window_get_size()
 	p["screen"] = "%dx%d @ %d Hz" % [win.x, win.y, int(maxf(0.0, DisplayServer.screen_get_refresh_rate()))]
 	p["gpu"] = RenderingServer.get_video_adapter_name()
 	p["platform"] = OS.get_name()
-	return "fps avg %.1f · 1%% low %.1f · frames over budget %.1f%% · hitches %d · worst sim step per second %.2f ms (budget %.0f)\n%s · %s · %s" % [
-		p.fps_avg, p.fps_1pct_low, p.over_budget_pct, p.hitches, p.sim_ms_peak, SIM_BUDGET_MS, p.platform, p.screen, p.gpu]
+	p["freezes"] = _freezes
+	p["worst_frame_ms"] = snappedf(_worst_ms, 1.0)
+	p["slow_motion_s"] = snappedf(_slow_ms / 1000.0, 0.1)
+	var arenas := {}
+	for k in _arena:
+		arenas[k] = snappedf(1000.0 * _arena[k][0] / maxf(0.001, _arena[k][1]), 0.1)
+	p["arena_fps"] = arenas
+
+static func _perf_line(p: Dictionary) -> String:
+	if p.is_empty():
+		return "performance: not enough frames"
+	return "fps avg %.1f · 1%% low %.1f · frames over budget %.1f%% · hitches %d · worst sim step per second %.2f ms (budget %.0f)\nfps by arena %s · freezes %d · worst frame %d ms · hit-stop and slow motion %.1f s\n%s · %s · %s" % [
+		p.fps_avg, p.fps_1pct_low, p.over_budget_pct, p.hitches, p.sim_ms_peak, SIM_BUDGET_MS,
+		JSON.stringify(p.get("arena_fps", {})), p.get("freezes", 0), p.get("worst_frame_ms", 0), p.get("slow_motion_s", 0.0),
+		p.platform, p.screen, p.gpu]
 
 func _process(_d: float) -> void:
 	if _player == null or not is_instance_valid(_player):
@@ -166,29 +200,47 @@ func _add_stroke(shape: Dictionary, outcome: String) -> void:
 	session.strokes.append({"t": _t(), "outcome": outcome, "turn": snappedf(float(shape.get("turn", 0.0)), 0.01),
 		"length": snappedf(float(shape.get("length", 0.0)), 0.01), "pts": out})
 
-func summary() -> String:
-	var s := session
+static func summary(s: Dictionary) -> String:
 	return "\n".join([
-		"CRESCENT DRIVER PLAYTEST · %s · %s" % [s.scene.get_file().get_basename(), s.started],
-		"time %.0fs · device %s" % [_now() - _scene_t0, s.device],
+		"CRESCENT DRIVER PLAYTEST · %s · %s" % [str(s.scene).get_file().get_basename(), s.started],
+		"time %.0fs · device %s" % [s.seconds, s.device],
 		"first cast %.1fs · first Fresh Ink %.1fs" % [s.first_cast_s, s.first_fresh_cast_s],
 		"draws %d · casts %d (fresh %d, quick %d) · cancels %d · likely misreads %d" % [s.draws, s.casts, s.fresh_casts, s.quick_casts, s.cancels, s.likely_misreads],
 		"rejected %s · shapes %s" % [JSON.stringify(s.rejected), JSON.stringify(s.shapes)],
 		"boosts %d · parries %d · guards %d · hits %d · defeats %d" % [s.boosts, s.parries, s.guards, s.hits_taken, s.defeats],
-		_perf_line(),
+		_perf_line(s.get("perf", {})),
 	])
 
+## The run in progress. Just after a stage reload (e.g. Replay Stage) there is nothing in it yet, so
+## the run you just finished is reported instead.
 func report() -> String:
 	session.seconds = snappedf(_now() - _scene_t0, 0.1)
-	return summary() + "\n\n" + JSON.stringify(session)
+	_capture_perf()
+	var s := session
+	if float(s.seconds) < SHORT_RUN_S:
+		var prev := last_saved_run()
+		if not prev.is_empty():
+			s = prev
+	return summary(s) + "\n\n" + JSON.stringify(s)
+
+## Newest saved run that is long enough to say something.
+static func last_saved_run(dir: String = SAVE_DIR) -> Dictionary:
+	var names := DirAccess.get_files_at(dir)
+	names.sort()
+	names.reverse()   # file names start with the date
+	for n in names:
+		var d = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join(n)))
+		if d is Dictionary and d.has("strokes") and float(d.get("seconds", 0.0)) >= SHORT_RUN_S:
+			return d
+	return {}
 
 func _flush() -> void:
 	if session.is_empty() or (int(session.draws) == 0 and int(session.boosts) == 0):
 		return
 	session.seconds = snappedf(_now() - _scene_t0, 0.1)
-	_perf_line()
-	DirAccess.make_dir_recursive_absolute("user://playtest")
-	var f := FileAccess.open("user://playtest/session_%s.json" % str(session.started).replace(":", "-"), FileAccess.WRITE)
+	_capture_perf()
+	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	var f := FileAccess.open(SAVE_DIR + "/session_%s.json" % str(session.started).replace(":", "-"), FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(session, "  "))
 

@@ -12,6 +12,8 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform vec2 uv_drift = vec2(0.0);
 uniform vec2 uv_scale = vec2(1.0);
 uniform vec2 uv_offset = vec2(0.0);
+// Sky paintings do not tile: mirror every other repeat so the drift never shows a hard edge.
+uniform bool mirror_x = false;
 uniform float calm : hint_range(0.0, 1.0) = 1.0;
 uniform float layer_calm = 1.0;
 uniform float calm_desat = 0.45;
@@ -51,7 +53,10 @@ void fragment() {
 		float lit = win * step(0.3, cell.x) * step(cell.x, 0.7) * step(0.3, cell.y) * step(cell.y, 0.7) * step(top + 0.02, UV.y);
 		c.rgb = mix(c.rgb, vec3(1.0, 0.86, 0.55), lit * lights * tw);
 	} else {
-		c = use_texture ? texture(albedo_texture, uv) : vec4(1.0);
+		// Textures repeat sideways only. Keep clear of the top/bottom rows, or filtering wraps the
+		// opaque bottom row onto the transparent top as a thin line across the sky.
+		vec2 suv = vec2(mirror_x ? 1.0 - abs(mod(uv.x, 2.0) - 1.0) : uv.x, clamp(uv.y, 0.006, 0.994));
+		c = use_texture ? texture(albedo_texture, suv) : vec4(1.0);
 	}
 	c *= tint;
 	float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
