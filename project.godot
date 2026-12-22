@@ -89,7 +89,8 @@ rule_next={
 [rendering]
 
 lights_and_shadows/directional_shadow/size=2048
-lights_and_shadows/directional_shadow/size.mobile=2048renderer/rendering_method="gl_compatibility"
+lights_and_shadows/directional_shadow/size.mobile=2048
+renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 
 [importer_defaults]
