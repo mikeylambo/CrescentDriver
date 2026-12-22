@@ -22,6 +22,7 @@ Run before every commit:
 ```bash
 godot --headless --path . --script res://tests/run_gates.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/feel/feel_harness.gd   # v0.5 feel parity, must exit 0
+godot --headless --path . --fixed-fps 60 --script res://tests/live_gates.gd   # spawns, shards, ghosts in real frames; must exit 0
 ```
 Note: `run_gates.gd` does not fail on GDScript runtime/parse errors inside a suite (the suite just stops early and the pass count drops). Check for `SCRIPT ERROR` in its output.
 

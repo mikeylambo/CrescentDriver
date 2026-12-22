@@ -61,8 +61,29 @@ func _dress() -> void:
 		modes_btn.text = "MASTERY MODES"
 	$Center/VBox/LabBtn.text = "DRIVER LAB"
 	$Center/VBox/QuitBtn.text = "QUIT"
+	# Two-up rows keep the menu inside 720p now that it has six entries.
+	_pair(vbox, $Center/VBox/LabBtn, _extra_btn("COLLECTION", "res://scenes/ui/Collection.tscn"))
+	_pair(vbox, _extra_btn("CREDITS", "res://scenes/ui/CreditsScene.tscn"), $Center/VBox/QuitBtn)
 	MenuKit.dress_menu(self, "Center", 0.46)
 	_add_hero_showcase()
+
+func _extra_btn(text: String, path: String) -> Button:
+	var b := Button.new()
+	b.name = text.capitalize() + "Btn"
+	b.text = text
+	b.pressed.connect(func(): _go(path))
+	return b
+
+func _pair(vbox: VBoxContainer, a: Button, b: Button) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	vbox.add_child(row)
+	vbox.move_child(row, (a if a.get_parent() == vbox else b).get_index())
+	for btn in [a, b]:
+		if btn.get_parent() != null:
+			btn.get_parent().remove_child(btn)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(btn)
 
 ## Crescent idling on the right, lit like gameplay, so the title shows the real character.
 func _add_hero_showcase() -> void:

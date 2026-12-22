@@ -16,6 +16,13 @@ const AMBER := Color(1.0, 0.72, 0.18)
 static func mat(c: Color, glow: float = 0.0) -> ShaderMaterial:
 	return HeroRigScript.make_toon_mat(c, c if glow > 0.0 else Color.BLACK, glow)
 
+## Flat colour that ignores light and rim: markers whose hue carries meaning.
+static func flat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = c
+	return m
+
 static func part(parent: Node3D, m: Mesh, material: Material, pos: Vector3 = Vector3.ZERO, rot_deg: Vector3 = Vector3.ZERO, scl: Vector3 = Vector3.ONE) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m

@@ -2,6 +2,8 @@ extends Node3D
 
 ## Parryable enemy projectile on Z = 0. Reflects back at 2.2x speed when parried.
 
+const HighContrastScript = preload("res://scripts/visual/HighContrast.gd")
+
 var vel: Vector2 = Vector2.LEFT * 2.4
 var damage: int = 12
 var life: float = 4.5
@@ -30,6 +32,12 @@ func _build_visual(color: Color) -> void:
 	mat.emission = color
 	mat.emission_energy_multiplier = 2.0
 	_mesh_inst.material_override = mat
+
+func _ready() -> void:
+	apply_high_contrast(HighContrastScript.is_on(self))
+
+func apply_high_contrast(on: bool) -> void:
+	HighContrastScript.apply(self, on and not is_reflected)
 
 func _physics_process(delta: float) -> void:
 	life -= delta
@@ -61,7 +69,7 @@ func _physics_process(delta: float) -> void:
 				return
 	else:
 		for e in get_tree().get_nodes_in_group("enemies"):
-			if not is_instance_valid(e):
+			if not is_instance_valid(e) or e.get("arriving") == true:
 				continue
 			var ep := Vector2(e.global_position.x, e.global_position.y)
 			var er: float = float(e.get("hit_radius")) if "hit_radius" in e else 0.35

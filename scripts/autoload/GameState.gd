@@ -49,6 +49,13 @@ var reduce_shake: bool = false
 var haptics_enabled: bool = true
 var infinite_energy: bool = false
 var colorblind_shapes: bool = false
+var high_contrast: bool = false:  # bright outline on enemies, bosses and their shots
+	set(v):
+		high_contrast = v
+		if is_inside_tree():
+			for g in ["enemies", "enemy_projectiles"]:
+				get_tree().call_group(g, "apply_high_contrast", v)
+var show_ghost: bool = true  # Time Attack: race your best run
 var taught: Dictionary = {}  # first-time button prompts already learned (ButtonPrompts)
 var calm_backdrop: bool = true  # backdrop desaturate/dim so the play layer reads first
 var sfx_volume: float = 0.80
@@ -76,6 +83,27 @@ var run_mode: String = "story" # "story" | "time_attack" | "style_trial" | "boss
 var best_times: Dictionary = {}
 var best_style_scores: Dictionary = {}
 var best_ranks: Dictionary = {}
+
+# Collection: hidden Prism Shards ("district:index" -> true) and the suit Crescent wears.
+const UnlocksScript := preload("res://data/Unlocks.gd")
+var prism_shards: Dictionary = {}
+var active_suit: String = "original"
+
+func shard_count(district: String = "") -> int:
+	if district == "":
+		return prism_shards.size()
+	var n := 0
+	for id in prism_shards:
+		if str(id).begins_with(district + ":"):
+			n += 1
+	return n
+
+## Marks a shard found. Returns the names of anything it just unlocked.
+func collect_shard(id: String) -> Array[String]:
+	if prism_shards.has(id) or not UnlocksScript.is_shard_id(id):
+		return []
+	prism_shards[id] = true
+	return UnlocksScript.unlocked_at(prism_shards.size())
 
 const RANK_ORDER := {"C": 1, "B": 2, "A": 3, "S": 4}
 
@@ -249,6 +277,8 @@ func reset_progress_for_new_game() -> void:
 	best_times.clear()
 	best_style_scores.clear()
 	best_ranks.clear()
+	prism_shards.clear()
+	active_suit = "original"
 	reset_telemetry()
 
 func record_cast(shape_type: String, is_fresh: bool) -> void:

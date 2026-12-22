@@ -63,6 +63,8 @@ jobs:
           if grep -q "SCRIPT ERROR" gates.log; then echo "::error::SCRIPT ERROR in gates"; exit 1; fi
           grep -qE "SUMMARY: [0-9]+ passed, 0 failed" gates.log
           ~/godot/godot --headless --path . --fixed-fps 60 --script res://tests/feel/feel_harness.gd
+          ~/godot/godot --headless --path . --fixed-fps 60 --script res://tests/live_gates.gd 2>&1 | tee live.log
+          if grep -q "SCRIPT ERROR" live.log; then echo "::error::SCRIPT ERROR in live gates"; exit 1; fi
 
       - name: Export web build
         run: |

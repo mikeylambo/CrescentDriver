@@ -182,6 +182,8 @@ func _spawn_phase2_adds() -> void:
 		ch.add_to_group("transient_entities")
 		get_parent().add_child(ch)
 		ch.global_position = Vector3(home_pos.x + ox, 0.4, 0.0)
+		ch.home_pos = ch.global_position
+		ch.arrive()
 		_spawned_adds.append(ch)
 
 func is_vulnerable_front() -> bool:

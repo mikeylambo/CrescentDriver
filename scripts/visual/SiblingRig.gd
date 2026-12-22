@@ -38,6 +38,11 @@ func _ready() -> void:
 			_boss.connect("attacked", _on_attacked)
 	_loop(idle_clip)
 
+## Siblings play clips straight from the AnimationPlayer. Crescent's AnimationTree would hold the
+## skeleton and leave them frozen in a T-pose.
+func _build_tree() -> void:
+	pass
+
 func _has(c: String) -> bool:
 	return c != "" and _anim_player != null and _anim_player.has_animation(c)
 
@@ -45,6 +50,7 @@ func _loop(c: String) -> void:
 	if not _has(c) or _cur_loop == c:
 		return
 	_cur_loop = c
+	_anim_player.get_animation(c).loop_mode = Animation.LOOP_LINEAR
 	_anim_player.play(c, 0.18)
 	active_anim = c
 

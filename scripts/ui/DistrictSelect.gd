@@ -140,6 +140,8 @@ func _refresh_status() -> void:
 	$Center/VBox/PendulumBtn.text = "02  PENDULUM WORKS" + ("   ✓ RECONCILED" if gs.afterimage_unlocked else "")
 	$Center/VBox/CanopyBtn.text = "03  CANOPY TERRACES" + ("   ✓ RECONCILED" if gs.split_unlocked else "")
 	$Center/VBox/KeystoneBtn.text = "04  KEYSTONE HEIGHTS" + ("   ✓ RECONCILED" if gs.construct_overdrive_unlocked else "")
+	for pair in [["SunlineBtn", "sunline"], ["PendulumBtn", "pendulum"], ["CanopyBtn", "canopy"], ["KeystoneBtn", "keystone"]]:
+		get_node("Center/VBox/" + pair[0]).text += "   ◆ %d/%d" % [gs.shard_count(pair[1]), gs.UnlocksScript.SHARDS[pair[1]].size()]
 	$Center/VBox/FinaleBtn.disabled = not gs.all_siblings_reconciled()
 	$Center/VBox/FinaleBtn.text = "05  THE SKYLIGHT ENGINE" if gs.all_siblings_reconciled() else "05  LOCKED · RECONCILE ALL FOUR"
 

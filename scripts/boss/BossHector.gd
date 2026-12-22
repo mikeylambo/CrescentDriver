@@ -94,6 +94,8 @@ func spawn_phase2_tethers() -> void:
 		te.add_to_group("transient_entities")
 		get_parent().add_child(te)
 		te.global_position = Vector3(home_pos.x + ox, 1.5, 0.0)
+		te.home_pos = te.global_position
+		te.arrive()
 
 func _physics_process(delta: float) -> void:
 	for i in _prisms.size():

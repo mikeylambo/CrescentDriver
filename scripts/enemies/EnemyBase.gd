@@ -4,6 +4,8 @@ extends Node3D
 
 const CombatResolverScript = preload("res://scripts/combat/CombatResolver.gd")
 const HeroRigScript = preload("res://scripts/visual/HeroRigSetup.gd")
+const HighContrastScript = preload("res://scripts/visual/HighContrast.gd")
+const SpawnPortalScript = preload("res://scripts/visual/SpawnPortal.gd")
 const EnemyProjectileScript = preload("res://scripts/enemies/EnemyProjectile.gd")
 
 signal defeated(enemy: Node)
@@ -22,12 +24,74 @@ var knockback_vx: float = 0.0
 var stagger_timer: float = 0.0
 var home_pos: Vector3 = Vector3.ZERO
 
+const SPAWN_WARNING := 0.6   # GDD §19: every spawn telegraphs this long
+const SPAWN_CLEARANCE := 1.2 # and never lands on top of the player
+const ARENA_HALF_X := 6.5
+var arriving := false        # true while only the ring marker is showing: harmless and unhittable
+var _arrive_t := 0.0
+var _arrive_hidden: Array[Node3D] = []
+var _portal: Node3D = null
+
 func _ready() -> void:
 	hp = max_hp
 	home_pos = global_position
 	add_to_group("enemies")
 	_build_mesh()
 	blocked_hit.connect(_on_blocked)
+	if not arriving:
+		set_process(false)
+	if HighContrastScript.is_on(self):
+		apply_high_contrast(true)
+
+func apply_high_contrast(on: bool) -> void:
+	HighContrastScript.apply(self, on)
+
+## Show a ring marker for SPAWN_WARNING seconds, then appear. Call right after adding to the tree.
+func arrive(delay: float = SPAWN_WARNING) -> void:
+	if not is_inside_tree() or arriving:
+		return
+	arriving = true
+	_arrive_t = delay
+	var p := _find_player()
+	if p != null and Vector2(global_position.x - p.global_position.x, global_position.y - (p.global_position.y + 0.46)).length() < SPAWN_CLEARANCE:
+		var side := 1.0 if global_position.x >= p.global_position.x else -1.0
+		if absf(p.global_position.x + side * SPAWN_CLEARANCE) > ARENA_HALF_X:
+			side = -side
+		global_position.x = p.global_position.x + side * SPAWN_CLEARANCE
+		home_pos = global_position
+	for c in get_children():
+		if c is Node3D and (c as Node3D).visible:
+			(c as Node3D).visible = false
+			_arrive_hidden.append(c)
+	_portal = SpawnPortalScript.new()
+	add_child(_portal)
+	_portal.setup(hit_radius)
+	set_physics_process(false)
+	set_process(true)
+
+func _process(delta: float) -> void:
+	if not arriving:
+		return
+	_arrive_t -= delta
+	if _portal != null:
+		_portal.set_progress(clampf(1.0 - _arrive_t / SPAWN_WARNING, 0.0, 1.0))
+	if _arrive_t <= 0.0:
+		_finish_arrival()
+
+func _finish_arrival() -> void:
+	arriving = false
+	set_process(false)
+	set_physics_process(true)
+	for c in _arrive_hidden:
+		if is_instance_valid(c):
+			c.visible = true
+	_arrive_hidden.clear()
+	if _portal != null:
+		_portal.queue_free()
+		_portal = null
+	scale = Vector3(0.3, 1.5, 1.0)
+	_react_tw = create_tween()
+	_react_tw.tween_property(self, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _build_mesh() -> void:
 	pass
@@ -74,7 +138,7 @@ func _on_blocked(impact_pos: Vector2) -> void:
 		jm.on_block(Vector3(impact_pos.x, impact_pos.y, 0.0))
 
 func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radial: bool = false) -> bool:
-	if hp <= 0:
+	if hp <= 0 or arriving:
 		return false
 	var my_pos := Vector2(global_position.x, global_position.y) if is_inside_tree() else Vector2(position.x, position.y)
 	if not is_radial and CombatResolverScript.is_blocked_by_directional_shield(impact_pos, my_pos, shield_dir_x):

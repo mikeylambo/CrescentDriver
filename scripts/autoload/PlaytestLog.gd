@@ -8,7 +8,14 @@ const Prompts := preload("res://scripts/ui/ButtonPrompts.gd")
 const MAX_STROKES := 60
 const REDRAW_WINDOW := 1.5  # a new draw this soon after a cast suggests the cast read wrong
 
+const FRAME_BUDGET_MS := 17.5  # 60 FPS plus timer jitter
+const PERF_WARMUP := 1.0       # skip scene load / shader compile
+const SIM_BUDGET_MS := 2.0     # GDD §36 gameplay sim step
+
 var session := {}
+var _frame_ms := PackedFloat32Array()
+var _sim_ms := PackedFloat32Array()
+var _last_usec := 0
 var _player: Node = null
 var _scene_t0 := 0.0
 var _draw_t0 := -1.0
@@ -34,6 +41,9 @@ func _reset(scene_name: String) -> void:
 		"strokes": [],
 	}
 	_scene_t0 = _now()
+	_frame_ms.clear()
+	_sim_ms.clear()
+	_last_usec = 0
 
 func _on_node_added(n: Node) -> void:
 	if n.has_signal("cast_executed") and n.has_signal("player_defeated") and n != _player:
@@ -55,9 +65,59 @@ func _on_hp(hp: int) -> void:
 		session.hits_taken += 1
 	_last_hp = hp
 
+## Real frame times (hit-stop and slow-motion do not distort them). Paused or unfocused frames and
+## browser tab switches are left out.
+func _sample_frame() -> void:
+	var now := Time.get_ticks_usec()
+	var ms := (now - _last_usec) / 1000.0
+	var valid := _last_usec > 0 and ms < 500.0 and not get_tree().paused and _now() - _scene_t0 > PERF_WARMUP
+	_last_usec = now
+	if valid and _frame_ms.size() < 60 * 60 * 20:
+		_frame_ms.append(ms)
+		_sim_ms.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+
+static func perf_stats(frames: PackedFloat32Array, sim: PackedFloat32Array) -> Dictionary:
+	if frames.is_empty():
+		return {}
+	var s := frames.duplicate()
+	s.sort()
+	var total := 0.0
+	var over := 0
+	var hitches := 0
+	for v in s:
+		total += v
+		over += 1 if v > FRAME_BUDGET_MS else 0
+		hitches += 1 if v > 50.0 else 0
+	var worst := maxi(1, s.size() / 100)
+	var worst_total := 0.0
+	for i in worst:
+		worst_total += s[s.size() - 1 - i]
+	var q := sim.duplicate()
+	q.sort()
+	return {
+		"frames": s.size(), "fps_avg": snappedf(1000.0 * s.size() / total, 0.1),
+		"fps_1pct_low": snappedf(1000.0 * worst / worst_total, 0.1),
+		"over_budget_pct": snappedf(100.0 * over / s.size(), 0.1), "hitches": hitches,
+		# The monitor holds the worst step of each second; the median of those ignores load spikes.
+		"sim_ms_peak": snappedf(q[q.size() / 2], 0.01) if not q.is_empty() else 0.0,
+	}
+
+func _perf_line() -> String:
+	var p := perf_stats(_frame_ms, _sim_ms)
+	session["perf"] = p
+	if p.is_empty():
+		return "performance: not enough frames"
+	var win := DisplayServer.window_get_size()
+	p["screen"] = "%dx%d @ %d Hz" % [win.x, win.y, int(maxf(0.0, DisplayServer.screen_get_refresh_rate()))]
+	p["gpu"] = RenderingServer.get_video_adapter_name()
+	p["platform"] = OS.get_name()
+	return "fps avg %.1f · 1%% low %.1f · frames over budget %.1f%% · hitches %d · worst sim step per second %.2f ms (budget %.0f)\n%s · %s · %s" % [
+		p.fps_avg, p.fps_1pct_low, p.over_budget_pct, p.hitches, p.sim_ms_peak, SIM_BUDGET_MS, p.platform, p.screen, p.gpu]
+
 func _process(_d: float) -> void:
 	if _player == null or not is_instance_valid(_player):
 		return
+	_sample_frame()
 	var drawing := bool(_player.get("is_drawing"))
 	if drawing and _draw_t0 < 0.0:
 		_draw_t0 = _now()
@@ -115,6 +175,7 @@ func summary() -> String:
 		"draws %d · casts %d (fresh %d, quick %d) · cancels %d · likely misreads %d" % [s.draws, s.casts, s.fresh_casts, s.quick_casts, s.cancels, s.likely_misreads],
 		"rejected %s · shapes %s" % [JSON.stringify(s.rejected), JSON.stringify(s.shapes)],
 		"boosts %d · parries %d · guards %d · hits %d · defeats %d" % [s.boosts, s.parries, s.guards, s.hits_taken, s.defeats],
+		_perf_line(),
 	])
 
 func report() -> String:
@@ -125,6 +186,7 @@ func _flush() -> void:
 	if session.is_empty() or (int(session.draws) == 0 and int(session.boosts) == 0):
 		return
 	session.seconds = snappedf(_now() - _scene_t0, 0.1)
+	_perf_line()
 	DirAccess.make_dir_recursive_absolute("user://playtest")
 	var f := FileAccess.open("user://playtest/session_%s.json" % str(session.started).replace(":", "-"), FileAccess.WRITE)
 	if f != null:

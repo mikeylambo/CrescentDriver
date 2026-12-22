@@ -7,6 +7,7 @@ It applies to every coding agent, not just Claude. `docs/GDD.md` is the design s
 ```bash
 godot --headless --path . --script res://tests/run_gates.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/feel/feel_harness.gd   # must exit 0
+godot --headless --path . --fixed-fps 60 --script res://tests/live_gates.gd   # must exit 0
 ```
 - `run_gates.gd` can report green while a suite crashed: check its output for `SCRIPT ERROR`
   and make sure the pass count did not drop.

@@ -13,6 +13,9 @@ const HERO_TARGET_HEIGHT_M := 1.0
 
 var active_anim: String = "Idle_A"
 var using_meshy_model: bool = false
+## Ghost replays have no body to read motion from: {"velocity": Vector3, "on_floor": bool}.
+var motion_override = null
+const UnlocksScript := preload("res://data/Unlocks.gd")
 var _anim_player: AnimationPlayer = null
 
 static func make_toon_mat(albedo: Color, emission: Color = Color.BLACK, emission_str: float = 0.0) -> ShaderMaterial:
@@ -93,6 +96,8 @@ func try_load_meshy_model(model_path: String = HERO_MODEL_PATH) -> bool:
 		own_ap.stop()
 	apply_toon_to_model(inst)
 	add_child(inst)
+	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+	apply_suit(str(gs.active_suit) if gs != null else "original")
 	var sk := inst.find_child("GeneralSkeleton", true, false) as Skeleton3D
 	if sk != null:
 		var lift := HeadLift.new()
@@ -102,6 +107,24 @@ func try_load_meshy_model(model_path: String = HERO_MODEL_PATH) -> bool:
 	if _anim_player != null:
 		_anim_player.root_node = _anim_player.get_path_to(inst)
 	return true
+
+## Recolour Crescent's suit (data/Unlocks.gd). Purely cosmetic.
+func apply_suit(id: String) -> void:
+	var model := get_node_or_null("MeshyHeroModel")
+	if model == null:
+		return
+	var s: Dictionary = UnlocksScript.suit(id)
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for i in mi.mesh.get_surface_count() if mi.mesh != null else 0:
+			var m := mi.get_surface_override_material(i) as ShaderMaterial
+			if m == null:
+				continue
+			m.set_shader_parameter("suit", s.has("accent"))
+			if s.has("accent"):
+				m.set_shader_parameter("suit_accent", s["accent"])
+				m.set_shader_parameter("suit_shell", s["shell"])
+				m.set_shader_parameter("suit_base", s["base"])
 
 ## Gameplay sends clip names (PlayerController.animation_state_changed). Each name maps to a
 ## looping/held locomotion state (crossfaded), a full-body one-shot, or an upper-body one-shot
@@ -180,6 +203,9 @@ func _process(delta: float) -> void:
 				_tree.set("parameters/%s/request" % slot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 	var vel := _body.velocity if _body != null else Vector3.ZERO
 	var on_floor := _body.is_on_floor() if _body != null else true
+	if motion_override != null:
+		vel = motion_override["velocity"]
+		on_floor = motion_override["on_floor"]
 	var target := _loco_state
 	if target == "air":
 		target = "rise" if vel.y > 0.5 else "fall"
@@ -278,29 +304,41 @@ func _placeholder_tilt(clip_name: String) -> void:
 		_:
 			rotation_degrees.z = 0.0
 
-func _try_load_mixamo_clips() -> void:
+## One prepared clip library shared by every rig: copying and stripping 250+ clips per character cost
+## 0.2-0.3 s each time a boss, ghost or preview appeared. Treat the clips as read-only after this.
+static var _shared_clips: AnimationLibrary = null
+
+static func shared_clips() -> AnimationLibrary:
+	if _shared_clips != null:
+		return _shared_clips
 	if not ResourceLoader.exists(ANIM_LIB_PATH):
-		return
+		return null
 	var packed = load(ANIM_LIB_PATH)
-	if packed == null or not (packed is PackedScene):
-		return
+	if not (packed is PackedScene):
+		return null
 	var inst: Node = packed.instantiate()
 	var src_ap := inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if src_ap != null:
-		_anim_player = AnimationPlayer.new()
-		_anim_player.name = "MixamoAnimPlayer"
-		add_child(_anim_player)
-		var lib := AnimationLibrary.new()
+		_shared_clips = AnimationLibrary.new()
 		for anim_name in src_ap.get_animation_list():
 			var anim := src_ap.get_animation(anim_name).duplicate() as Animation
 			strip_root_motion(anim, anim_name)
-			lib.add_animation(anim_name, anim)
-		_anim_player.add_animation_library("", lib)
-		var meshy := get_node_or_null("MeshyHeroModel")
-		if meshy != null:
-			_anim_player.root_node = _anim_player.get_path_to(meshy)
-			_build_tree()
+			_shared_clips.add_animation(anim_name, anim)
 	inst.free()
+	return _shared_clips
+
+func _try_load_mixamo_clips() -> void:
+	var lib := shared_clips()
+	if lib == null:
+		return
+	_anim_player = AnimationPlayer.new()
+	_anim_player.name = "MixamoAnimPlayer"
+	add_child(_anim_player)
+	_anim_player.add_animation_library("", lib)
+	var meshy := get_node_or_null("MeshyHeroModel")
+	if meshy != null:
+		_anim_player.root_node = _anim_player.get_path_to(meshy)
+		_build_tree()
 
 func _build_crescent_placeholder() -> void:
 	var mat_suit := make_toon_mat(Color(0.16, 0.17, 0.24))

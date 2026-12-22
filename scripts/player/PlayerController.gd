@@ -917,6 +917,7 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 		var echo_params := params.duplicate(true)
 		echo_params["damage"] = maxi(10, int(round(float(final_dmg) * 0.75)))
 		echo_params["is_fresh"] = false
+		echo_params["rule_tag"] = "afterimage"
 		echo_params["accent_color"] = Color(1.0, 0.62, 0.0)
 		pending_echoes.append({"timer": 0.80, "origin": spawn_origin, "params": echo_params})
 	_set_anim("Spell_Simple_Shoot")

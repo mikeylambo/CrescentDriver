@@ -17,6 +17,13 @@ uniform float emission_strength : hint_range(0.0, 4.0) = 0.0;
 // Caps lit value so pearl-white surfaces keep their form instead of clipping to pure white.
 uniform float highlight_cap : hint_range(0.5, 1.5) = 0.80;
 
+// Suit recolour (Crescent only): her texture is five flat zones, so each is picked by colour.
+// Skin and the cyan energy parts are never touched.
+uniform bool suit = false;
+uniform vec4 suit_accent : source_color = vec4(1.0, 0.2, 0.2, 1.0);
+uniform vec4 suit_shell : source_color = vec4(1.0);
+uniform vec4 suit_base : source_color = vec4(0.05, 0.05, 0.08, 1.0);
+
 // Deck (platform) mode
 uniform bool deck = false;
 uniform vec4 deck_top : source_color = vec4(0.70, 0.73, 0.80, 1.0);
@@ -42,6 +49,19 @@ void fragment() {
 	vec3 base = albedo_color.rgb;
 	if (use_texture) {
 		base *= texture(albedo_texture, UV).rgb;
+	}
+	if (suit) {
+		float hi = max(base.r, max(base.g, base.b));
+		float lo = min(base.r, min(base.g, base.b));
+		float sat = (hi - lo) / max(hi, 0.001);
+		// Thresholds are for the values GL Compatibility samples (display-referred, not linear).
+		// Skin leads with red too, but its saturation is ~0.5 against ~0.73 for the red panels.
+		float red = smoothstep(0.60, 0.68, sat) * step(0.30, hi) * step(base.g, base.r * 0.55) * step(base.b, base.r * 0.55);
+		float white = smoothstep(0.70, 0.80, lo);
+		float dark = 1.0 - smoothstep(0.20, 0.32, hi);
+		base = mix(base, suit_accent.rgb * hi, red);
+		base = mix(base, suit_shell.rgb * hi, white);
+		base = mix(base, suit_base.rgb, dark);
 	}
 	vec3 emit = emission_color.rgb * emission_strength;
 	if (deck) {

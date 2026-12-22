@@ -19,6 +19,8 @@ var _shake_chk: CheckButton = null
 var _haptics_chk: CheckButton = null
 var _cb_chk: CheckButton = null
 var _calm_chk: CheckButton = null
+var _contrast_chk: CheckButton = null
+var _ghost_chk: CheckButton = null
 var _controls_box: VBoxContainer = null
 const PromptsScript = preload("res://scripts/ui/ButtonPrompts.gd")
 const CONTROL_ROWS := [["move_right", "Move"], ["jump", "Jump"], ["boost", "Boost (8-way, free)"], ["draw_trigger", "Draw a shape"], ["cancel_draw", "Cancel drawing"], ["guard", "Tap: Parry · Hold: Guard"], ["rule_prev", "Previous rule"], ["rule_next", "Next rule"], ["construct_modifier", "Overdrive"], ["toggle_mode", "Hybrid / Raw mode"]]
@@ -207,6 +209,8 @@ func _build_ui() -> void:
 	_haptics_chk = _chk(opts, "Controller Haptics", "haptics_enabled")
 	_calm_chk = _chk(opts, "Calm Backdrop", "calm_backdrop")
 	_cb_chk = _chk(opts, "Colorblind Warning Shapes", "colorblind_shapes")
+	_contrast_chk = _chk(opts, "High-Contrast Enemies", "high_contrast")
+	_ghost_chk = _chk(opts, "Time Attack Ghost", "show_ghost")
 	_inf_energy_chk = _chk(opts, "Infinite Energy (Assist)", "infinite_energy")
 	_gap(opts)
 	_btn(opts, "Controller Test", _open_tester).name = "ControllerTestBtn"
@@ -421,6 +425,10 @@ func _sync_from_state() -> void:
 		_cb_chk.set_pressed_no_signal(bool(gs.colorblind_shapes))
 	if _calm_chk != null and "calm_backdrop" in gs:
 		_calm_chk.set_pressed_no_signal(bool(gs.calm_backdrop))
+	if _contrast_chk != null and "high_contrast" in gs:
+		_contrast_chk.set_pressed_no_signal(bool(gs.high_contrast))
+	if _ghost_chk != null and "show_ghost" in gs:
+		_ghost_chk.set_pressed_no_signal(bool(gs.show_ghost))
 	if _inf_energy_chk != null:
 		_inf_energy_chk.set_pressed_no_signal(bool(gs.infinite_energy))
 	if _diff_btn != null and "difficulty" in gs:
