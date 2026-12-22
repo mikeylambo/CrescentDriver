@@ -21,9 +21,6 @@ sky_material = SubResource("SkyMat_rush")
 background_mode = 2
 sky = SubResource("Sky_rush")
 ambient_light_source = 3
-glow_enabled = true
-glow_bloom = 0.18
-glow_hdr_threshold = 1.05
 
 [sub_resource type="ShaderMaterial" id="Mat_deck"]
 shader = ExtResource("6_toon")

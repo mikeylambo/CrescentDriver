@@ -81,6 +81,23 @@ func run(t) -> void:
 	t.assert_near(p.over_budget_pct, 1.0, 0.01, "perf: share of frames over budget")
 	t.assert_eq(p.hitches, 2, "perf: hitches counted")
 	t.assert_true(PL.perf_stats(PackedFloat32Array(), PackedFloat32Array()).is_empty(), "perf: no frames, no numbers")
+	# A report copied right after a stage reload must show the finished run, including ones saved by older builds.
+	var dir := "user://test_playtest"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var old := {"scene": "res://x/SunlineSkyway.tscn", "started": "2026-01-01T10:00:00", "device": "keyboard", "seconds": 109.4, "first_cast_s": 3.0,
+		"first_fresh_cast_s": 3.0, "draws": 40, "casts": 38, "fresh_casts": 30, "quick_casts": 8, "cancels": 0, "likely_misreads": 1, "rejected": {}, "shapes": {},
+		"boosts": 9, "parries": 1, "guards": 0, "hits_taken": 2, "defeats": 0, "strokes": [], "perf": {"fps_avg": 31.0, "fps_1pct_low": 12.0, "over_budget_pct": 90.0,
+		"hitches": 7, "sim_ms_peak": 1.0, "platform": "Web", "screen": "1x1", "gpu": "x"}}
+	for pair in [["2026-01-01T10-00-00", old], ["2026-01-01T10-02-00", old.merged({"seconds": 4.0}, true)]]:
+		var sf := FileAccess.open("%s/session_%s.json" % [dir, pair[0]], FileAccess.WRITE)
+		sf.store_string(JSON.stringify(pair[1]))
+		sf.close()
+	var got: Dictionary = PL.last_saved_run(dir)
+	t.assert_near(got.get("seconds", 0.0), 109.4, 0.01, "report recovers the finished run, not the short reload")
+	t.assert_true(PL.summary(got).contains("fps avg 31.0"), "report reads runs saved by the previous build")
+	for n in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(n))
+	DirAccess.remove_absolute(dir)
 	a.free()
 	b.free()
 	sm.free()
