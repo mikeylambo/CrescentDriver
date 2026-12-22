@@ -17,7 +17,7 @@ This document tracks every remaining pillar required to elevate **Crescent Drive
 | 5 | Boss Presentation, Enemy Synergy & Live Style Meter | Planned | Boss intro title cards, Phase-2 arena transforms, parry/dodge telegraph language, enemy physics reactions |
 | 6 | Original Music, Layered Foley & Voice Barks | Planned | 7–8 original tracks, layered foley, anime voice barks, Godot `AudioBusLayout` |
 | 7 | Storytelling, Cutscenes & True Finale Set-Piece | Planned | Playable tutorial prologue, portrait dialogue system, 4-sibling co-op Skylight Engine set-piece, wired Credits |
-| 8 | Replay Loop, Secrets & Meta-Progression | Planned | Hidden Prism Shards, unlockable Crescent suits, Concept Art Gallery, Sound Test, Time Attack Ghost Replay |
+| 8 | Replay Loop, Secrets & Meta-Progression | In Progress | Done: Prism Shards, suits, gallery, Time Attack ghosts. Left: Sound Test (needs music), training dummy |
 | 9 | **Accessibility, Settings & Save Management** | **In Progress** | 3 Save Slots, Difficulty Presets (`Story / Standard / Driven / Raw Master`), Deadzone/Assist/Colorblind Shapes, Key Remapping |
 | 10 | Release Engineering & Distribution | Planned | Automated GitHub Actions Web/macOS/Windows/Linux builds, custom HTML5 loader, multi-browser WebGL profiling |
 

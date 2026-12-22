@@ -1,0 +1,228 @@
+extends SceneTree
+## Live gate: plays spawn warnings, Prism Shards and Time Attack ghosts through real physics frames.
+## Run: godot --headless --path . --fixed-fps 60 --script res://tests/live_gates.gd   (must exit 0)
+## Uses profile slot 3 in memory and restores nothing: run with XDG_DATA_HOME set to keep real saves.
+
+const Unlocks := preload("res://data/Unlocks.gd")
+const Ghost := preload("res://scripts/stages/GhostRun.gd")
+const Shard := preload("res://scripts/stages/PrismShard.gd")
+const SCENES := {
+	"sunline": "res://scenes/stages/SunlineSkyway.tscn", "pendulum": "res://scenes/stages/PendulumWorks.tscn",
+	"canopy": "res://scenes/stages/CanopyTerraces.tscn", "keystone": "res://scenes/stages/KeystoneHeights.tscn",
+}
+var _pass := 0
+var _fail := 0
+var gs: Node
+var stage: Node3D
+var player: CharacterBody3D
+
+func ok(cond: bool, msg: String) -> void:
+	if cond:
+		_pass += 1
+	else:
+		_fail += 1
+		printerr("FAIL: " + msg)
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+func open_stage(key: String, sector: int, mode: String = "story") -> void:
+	if stage != null:
+		stage.queue_free()
+		await frames(2)
+	gs.run_mode = mode
+	stage = load(SCENES[key]).instantiate()
+	root.add_child(stage)
+	player = stage.get_node("CrescentPlayer")
+	player.input_override = {}
+	if sector > 0:
+		stage.load_sector(sector)
+	await frames(2)
+
+func enemies() -> Array:
+	return get_nodes_in_group("enemies").filter(func(e): return not e.is_queued_for_deletion())
+
+func shard(id: String) -> Node3D:
+	for s in get_nodes_in_group("prism_shards"):
+		if s.shard_id == id and not s.is_queued_for_deletion():
+			return s
+	return null
+
+func _initialize() -> void:
+	await process_frame
+	gs = root.get_node("GameState")
+	gs.active_slot = 3
+	gs.reset_progress_for_new_game()
+	gs.haptics_enabled = false
+	# Optional part names after "--" (spawns shards seals ghost) so parts can run side by side.
+	var only := OS.get_cmdline_user_args()
+	for part in ["spawns", "shards", "seals", "ghost"]:
+		if only.is_empty() or part in only:
+			await call("test_" + part)
+	print("=== LIVE SUMMARY: %d passed, %d failed ===" % [_pass, _fail])
+	quit(0 if _fail == 0 else 1)
+
+func test_spawns() -> void:
+	await open_stage("sunline", 1)
+	var list := enemies()
+	ok(list.size() == 4, "Mirror Overpass spawns 4 enemies")
+	ok(list.all(func(e): return e.arriving and not e.is_physics_processing()), "enemies start as a ring marker")
+	var hp0: int = list[0].hp
+	list[0].take_hit(50, Vector2.ZERO, 0.0, true)
+	ok(list[0].hp == hp0, "a marker cannot be hit")
+	await frames(28)
+	ok(list.all(func(e): return e.arriving), "still only a marker at 0.5 s")
+	await frames(10)
+	ok(list.all(func(e): return not e.arriving and e.is_physics_processing()), "all present after 0.6 s")
+	await frames(120)
+	for e in enemies():
+		if e.get_script().resource_path.ends_with("EnemyGlider.gd"):
+			ok(absf(e.global_position.y - 2.7) < 0.6 and absf(e.global_position.x - 2.0) < 1.4, "Glider flies at its placed spot (is at %s)" % e.global_position)
+	# Every sibling must actually animate (they once stood in a T-pose under Crescent's AnimationTree).
+	for key in SCENES:
+		await open_stage(key, 3)
+		var rig: Node = stage._boss_node.find_child("SiblingRig", true, false)
+		var sk: Skeleton3D = rig.find_child("GeneralSkeleton", true, false)
+		var arm := sk.find_bone("LeftUpperArm")
+		await frames(20)
+		var off_rest := sk.get_bone_pose_rotation(arm).angle_to(sk.get_bone_rest(arm).basis.get_rotation_quaternion())
+		ok(off_rest > 0.2, "%s boss is posed by its clips" % key)
+	# Boss adds: telegraphed, and pushed clear of the player.
+	await open_stage("canopy", 3)
+	var boss: Node3D = stage._boss_node
+	boss.position = boss.home_pos
+	player.global_position = Vector3(boss.home_pos.x - 2.6, 1.04, 0)
+	boss.spawn_phase2_tethers()
+	var adds := enemies().filter(func(e): return e.get_script().resource_path.ends_with("EnemyTether.gd"))
+	ok(adds.size() == 2 and adds.all(func(e): return e.arriving), "Hector's tethers telegraph")
+	for a in adds:
+		ok(absf(a.global_position.x - player.global_position.x) >= 1.19, "tether never lands on the player")
+
+## Every open shard must be touchable with jump + free boosts from solid ground, rules not needed.
+func test_shards() -> void:
+	for key in Unlocks.SHARDS:
+		var list: Array = Unlocks.SHARDS[key]
+		for i in list.size():
+			if list[i]["seal"] != "":
+				continue
+			var id := "%s:%d" % [key, i]
+			gs.prism_shards.erase(id)
+			await open_stage(key, int(list[i]["sector"]))
+			for e in enemies():
+				e.queue_free()
+			ok(shard(id) != null, id + " is placed")
+			var how := await _reach(id, list[i]["pos"])
+			ok(how != "", id + " can be reached")
+			print("   %s reached: %s" % [id, how])
+			ok(gs.prism_shards.has(id), id + " is recorded")
+			stage.load_sector(int(list[i]["sector"]))
+			await frames(2)
+			ok(shard(id) == null, id + " does not return once found")
+	await open_stage("sunline", 0, "time_attack")
+	gs.prism_shards.clear()
+	stage.load_sector(0)
+	await frames(2)
+	ok(get_nodes_in_group("prism_shards").filter(func(s): return not s.is_queued_for_deletion()).is_empty(), "no shards in timed runs")
+
+func _reach(id: String, target: Vector3) -> String:
+	var starts := [Vector3(-2.4, 1.78, 0), Vector3(3.4, 2.58, 0), Vector3(-6.2, 0.02, 0), Vector3(6.4, 0.02, 0)]
+	if stage.current_sector != 2:
+		starts.append(Vector3(0.6, 0.02, 0))
+	starts.sort_custom(func(a, b): return a.distance_to(target) < b.distance_to(target))
+	for st in starts:
+		for spread in [0.0, 1.3, -1.3]:
+			player.reset_for_sector(st + Vector3(spread, 0, 0))
+			player.input_override = {}
+			await frames(8)
+			if not player.is_on_floor():
+				continue
+			var prev := false
+			for f in 130:
+				var d := Vector2(target.x - player.global_position.x, target.y - player.global_position.y - 0.46)
+				var boost: bool = not prev and f > 14 and f % 24 < 2 and player.boost_cooldown <= 0.0
+				var aim := d.normalized()
+				player.input_override = {"lx": aim.x if absf(d.x) > 0.15 else 0.0, "ly": -aim.y if boost else 0.0, "lb": f < 12 and target.y > 0.0, "rb": boost}
+				prev = boost
+				await physics_frame
+				if gs.prism_shards.has(id):
+					return "from %s in %.1f s" % [st + Vector3(spread, 0, 0), f / 60.0]
+				if player.global_position.y < -3.0:
+					break
+	return ""
+
+## Seals open for a real cast with the right rule and stay shut for a plain one.
+func test_seals() -> void:
+	gs.unlock_all_for_lab()
+	var stand := {"sunline": Vector3(-2.4, 2.9, 0), "pendulum": Vector3(-5.0, 0.05, 0), "canopy": Vector3(-4.6, 0.05, 0), "keystone": Vector3(3.6, 2.7, 0)}
+	for key in Unlocks.SHARDS:
+		for i in Unlocks.SHARDS[key].size():
+			var spec: Dictionary = Unlocks.SHARDS[key][i]
+			if spec["seal"] == "":
+				continue
+			var id := "%s:%d" % [key, i]
+			gs.prism_shards.erase(id)
+			await open_stage(key, int(spec["sector"]))
+			for e in enemies():
+				e.queue_free()
+			var s := shard(id)
+			for rule in ["afterimage" if spec["seal"] == "split" else "split", spec["seal"]]:
+				gs.active_rule = rule
+				player.reset_for_sector(stand[key])
+				var origin := Vector2(stand[key].x, stand[key].y + 0.46)
+				var d := (Vector2(spec["pos"].x, spec["pos"].y) - origin).normalized()
+				if spec["seal"] == "ricochet":
+					d = Vector2(-1, 0)  # a level bank shot off the left wall
+				player.facing = 1.0 if d.x >= 0.0 else -1.0
+				player._spawn_construct({"type": "line", "dir": Vector2(d.x, -d.y), "cost": 12, "pts": PackedVector2Array([Vector2(-0.4, 0), Vector2(0.4, 0)])}, true)
+				await frames(130)
+				if rule == spec["seal"]:
+					ok(s._shell == null, "%s opens for %s" % [id, rule])
+				else:
+					ok(s._shell != null, "%s stays sealed for %s" % [id, rule])
+			player.global_position = spec["pos"] - Vector3(0, 0.46, 0)
+			await frames(3)
+			ok(gs.prism_shards.has(id), id + " collects once open")
+	gs.active_rule = "standard"
+
+func test_ghost() -> void:
+	Ghost.delete_slot(3)
+	gs.best_times.clear()
+	await open_stage("sunline", 0, "time_attack")
+	var trail := []
+	for f in 90:
+		player.input_override = {"lx": 1.0}
+		await physics_frame
+		trail.append([stage._run_metrics.elapsed, player.global_position.x])
+	stage.load_sector(1)
+	await frames(30)
+	ok(stage._ghost._rec_splits.size() == 2, "ghost records a split per arena")
+	stage._ghost.finish(false)
+	ok(not FileAccess.file_exists(Ghost.path_for(3, "sunline")), "a slower run is not saved")
+	stage._ghost.active = true
+	stage._ghost.finish(true)
+	ok(FileAccess.file_exists(Ghost.path_for(3, "sunline")), "a new best is saved")
+	await open_stage("sunline", 0, "time_attack")
+	player.input_override = {}
+	await frames(60)
+	var g: Node3D = stage._ghost
+	ok(g._rig != null and g._rig.visible, "ghost appears on the next run")
+	var t: float = stage._run_metrics.elapsed
+	var want := 0.0
+	for p in trail:
+		if p[0] <= t + 0.001:
+			want = p[1]
+	ok(g._rig != null and absf(g._rig.global_position.x - want) < 0.12, "ghost is where the best run was")
+	ok(absf(player.global_position.x - g._rig.global_position.x) > 0.5, "ghost moves on its own")
+	gs.show_ghost = false
+	await frames(2)
+	ok(not g._rig.visible, "ghost can be switched off mid-run")
+	gs.show_ghost = true
+	stage._run_metrics.reset("sunline", "time_attack")
+	stage.load_sector(0)
+	await frames(3)
+	ok(g._rec.size() <= Ghost.STRIDE * 3, "a restarted run records from zero")
+	await open_stage("sunline", 0, "style_trial")
+	ok(stage._ghost._rig == null, "ghosts are Time Attack only")
+	root.get_node("SaveManager").delete_slot(3)
+	ok(not FileAccess.file_exists(Ghost.path_for(3, "sunline")), "deleting a profile deletes its ghosts")

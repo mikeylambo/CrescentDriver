@@ -30,6 +30,8 @@ func _build_mesh() -> void:
 	add_child(_beam_mesh)
 
 func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radial: bool = false) -> bool:
+	if arriving:
+		return false
 	beam_active = false
 	_disrupt_timer = 2.6
 	if _beam_mesh != null:

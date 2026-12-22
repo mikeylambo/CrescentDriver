@@ -16,6 +16,9 @@ var is_fresh: bool = false
 var is_returning: bool = false
 var has_turned: bool = false
 var ricochet_bounces: int = 0
+## Sibling rule this construct has actually shown ("ricochet" after a bounce, "split" pieces,
+## "afterimage" echo). Sealed Prism Shards check it.
+var rule_tag: String = ""
 var split_enabled: bool = false
 var has_split: bool = false
 var accent_color: Color = Color(0.39, 0.90, 0.96)
@@ -42,6 +45,7 @@ func setup(params: Dictionary) -> void:
 	is_fresh = bool(params.get("is_fresh", false))
 	is_returning = bool(params.get("returning", false))
 	ricochet_bounces = int(params.get("ricochet_bounces", 0))
+	rule_tag = str(params.get("rule_tag", ""))
 	split_enabled = bool(params.get("split_enabled", false))
 	accent_color = params.get("accent_color", Color(0.68, 0.98, 1.0) if is_fresh else Color(0.39, 0.90, 0.96))
 	owner_player = params.get("owner_player", null)
@@ -59,6 +63,7 @@ func try_wall_bounce(normal: Vector2) -> bool:
 	if ricochet_bounces <= 0:
 		return false
 	ricochet_bounces -= 1
+	rule_tag = "ricochet"
 	var old_ang := vel.angle()
 	vel = vel.bounce(normal.normalized())
 	var delta_ang := vel.angle() - old_ang
@@ -96,6 +101,7 @@ func build_split_children() -> Array:
 			"returning": is_returning,
 			"ricochet_bounces": ricochet_bounces,
 			"split_enabled": false,
+			"rule_tag": "split",
 			"preserve_dir_y": true,
 			"initial_hit_ids": _hit_ids.duplicate(),
 			"accent_color": Color(0.18, 0.92, 0.56),
@@ -166,7 +172,7 @@ func _check_radial_hits() -> void:
 		return
 	var pos2 := Vector2(global_position.x, global_position.y)
 	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(enemy) or _hit_ids.has(enemy.get_instance_id()):
+		if not is_instance_valid(enemy) or _hit_ids.has(enemy.get_instance_id()) or enemy.get("arriving") == true:
 			continue
 		var ep := Vector2(enemy.global_position.x, enemy.global_position.y)
 		var er: float = float(enemy.get("hit_radius")) if "hit_radius" in enemy else 0.35
@@ -190,7 +196,7 @@ func _check_polyline_hits() -> void:
 		return
 	var pos2 := Vector2(global_position.x, global_position.y)
 	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(enemy) or _hit_ids.has(enemy.get_instance_id()):
+		if not is_instance_valid(enemy) or _hit_ids.has(enemy.get_instance_id()) or enemy.get("arriving") == true:
 			continue
 		var ep := Vector2(enemy.global_position.x, enemy.global_position.y)
 		var er: float = float(enemy.get("hit_radius")) if "hit_radius" in enemy else 0.35

@@ -5,6 +5,7 @@ const MenuKit := preload("res://scripts/ui/MenuKit.gd")
 
 var _stats_row: HBoxContainer = null
 
+var _second_target := "res://scenes/stages/BenchmarkRoom.tscn"
 var replay_scene_path: String = "res://scenes/stages/SunlineSkyway.tscn"
 
 func _go(path: String) -> void:
@@ -19,7 +20,7 @@ func _ready() -> void:
 	if center != null:
 		center.theme = KineticThemeScript.build_theme()
 	$Center/Panel/VBox/ReplayBtn.pressed.connect(func(): _go(replay_scene_path))
-	$Center/Panel/VBox/LabBtn.pressed.connect(func(): _go("res://scenes/stages/BenchmarkRoom.tscn"))
+	$Center/Panel/VBox/LabBtn.pressed.connect(func(): _go(_second_target))
 	$Center/Panel/VBox/TitleBtn.pressed.connect(func():
 		var gs := get_node_or_null("/root/GameState")
 		var target := "res://scenes/ui/ModesHub.tscn" if (gs != null and "run_mode" in gs and str(gs.run_mode) != "story") else "res://scenes/ui/DistrictSelect.tscn"
@@ -158,6 +159,10 @@ func configure(heading: String, unlock_note: String, replay_scene: String) -> vo
 			if unlock_note.to_upper().contains(r.to_upper() + " UNLOCKED"):
 				rule = r
 		lab.text = "TRY %s IN THE LAB" % rule.to_upper()
+		_second_target = "res://scenes/stages/BenchmarkRoom.tscn"
+		if replay_scene.ends_with("SkylightEngine.tscn"):
+			lab.text = "CREDITS"
+			_second_target = "res://scenes/ui/CreditsScene.tscn"
 	var tbtn := get_node_or_null("Center/Panel/VBox/TitleBtn") as Button
 	if tbtn != null:
 		tbtn.text = "DISTRICT SELECT"

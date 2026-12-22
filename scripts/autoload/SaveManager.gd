@@ -2,6 +2,8 @@ extends Node
 
 ## Pillar 9 — SaveManager v4: 3 Save Slots, Difficulty Presets, Accessibility, Custom Keybinds, & Legacy Migration.
 
+const UnlocksScript := preload("res://data/Unlocks.gd")
+const GhostRunScript := preload("res://scripts/stages/GhostRun.gd")
 const DEFAULT_SAVE_PATH := "user://save.json"
 const SCHEMA_VERSION := 4
 
@@ -31,6 +33,7 @@ func load_slot(state: Object, slot: int = 1) -> bool:
 	return false
 
 func delete_slot(slot: int) -> bool:
+	GhostRunScript.delete_slot(slot)
 	var path := get_slot_path(slot)
 	if FileAccess.file_exists(path):
 		return DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK
@@ -81,6 +84,10 @@ func save_state(state: Object, path: String = "") -> bool:
 		"haptics_enabled": bool(state.haptics_enabled),
 		"infinite_energy": bool(state.infinite_energy),
 		"colorblind_shapes": bool(state.colorblind_shapes) if "colorblind_shapes" in state else false,
+		"high_contrast": bool(state.high_contrast) if "high_contrast" in state else false,
+		"show_ghost": bool(state.show_ghost) if "show_ghost" in state else true,
+		"prism_shards": state.prism_shards.keys() if "prism_shards" in state else [],
+		"active_suit": str(state.active_suit) if "active_suit" in state else "original",
 		"difficulty": str(state.difficulty) if "difficulty" in state else "standard",
 		"custom_keybinds": state.custom_keybinds.duplicate(true) if "custom_keybinds" in state else {},
 		"custom_padbinds": state.custom_padbinds.duplicate(true) if "custom_padbinds" in state else {},
@@ -141,6 +148,20 @@ func load_state(state: Object, path: String = "") -> bool:
 	state.infinite_energy = bool(parsed.get("infinite_energy", false))
 	if "colorblind_shapes" in state:
 		state.colorblind_shapes = bool(parsed.get("colorblind_shapes", false))
+	if "high_contrast" in state:
+		state.high_contrast = bool(parsed.get("high_contrast", false))
+	if "show_ghost" in state:
+		state.show_ghost = bool(parsed.get("show_ghost", true))
+	if "prism_shards" in state:
+		state.prism_shards = {}
+		var ps = parsed.get("prism_shards", [])
+		if typeof(ps) == TYPE_ARRAY:
+			for id in ps:
+				if UnlocksScript.is_shard_id(str(id)):
+					state.prism_shards[str(id)] = true
+	if "active_suit" in state:
+		var suit := str(parsed.get("active_suit", "original"))
+		state.active_suit = suit if UnlocksScript.suit_unlocked(suit, state.prism_shards.size()) else "original"
 	if "custom_keybinds" in state:
 		var kb = parsed.get("custom_keybinds", {})
 		state.custom_keybinds = kb.duplicate(true) if typeof(kb) == TYPE_DICTIONARY else {}

@@ -17,6 +17,8 @@ const ParallaxScript = preload("res://scripts/visual/ParallaxBackdrop.gd")
 const HeroRigScript = preload("res://scripts/visual/HeroRigSetup.gd")
 const DialogueScript = preload("res://scripts/ui/DialogueBanner.gd")
 const PauseMenuScript = preload("res://scripts/ui/PauseMenu.gd")
+const GhostRunScript = preload("res://scripts/stages/GhostRun.gd")
+const PrismShardScript = preload("res://scripts/stages/PrismShard.gd")
 const RunMetricsScript = preload("res://scripts/combat/RunMetrics.gd")
 
 const ZipporaScene = preload("res://scenes/boss/ZipporaBoss.tscn")
@@ -37,6 +39,9 @@ var _dialogue: CanvasLayer = null
 var _pause_menu: CanvasLayer = null
 var _run_metrics = RunMetricsScript.new()
 var _last_hp: int = 100
+var _ghost: Node3D = null
+var _boss_model: Resource = null
+const BOSS_MODELS := {"pendulum": "Zippora", "canopy": "Hector", "keystone": "Tyra"}
 
 @onready var player: Node3D = $CrescentPlayer
 @onready var hud: CanvasLayer = $GameHUD
@@ -64,6 +69,13 @@ func _ready() -> void:
 	add_child(_pause_menu)
 	var gs := get_node_or_null("/root/GameState")
 	_run_metrics.reset(district_id, str(gs.run_mode) if gs != null and "run_mode" in gs else "story")
+	# Load the boss's model behind the stage transition; loading it at the boss door froze the game ~0.5 s.
+	# Not threaded: the web export has no threads.
+	_boss_model = load("res://assets/models/characters/%s_rigged.glb" % BOSS_MODELS[district_id])
+	_ghost = GhostRunScript.new()
+	_ghost.name = "GhostRun"
+	add_child(_ghost)
+	_ghost.setup(district_id, _run_metrics.mode, player)
 	if hud != null and player != null:
 		hud.bind_player(player)
 	if player != null:
@@ -176,6 +188,7 @@ func load_sector(index: int) -> void:
 	_spawn_sector_content()
 
 func _spawn_sector_content() -> void:
+	PrismShardScript.populate(district_id, current_sector, _active_entities, _run_metrics.mode)
 	_spawn_sector_hazards()
 	match current_sector:
 		0:
@@ -267,8 +280,9 @@ func _spawn_hazard(kind: String, pos: Vector3, props: Dictionary = {}) -> Node3D
 
 func _spawn_enemy(script_res: Script, pos: Vector3) -> Node:
 	var e: Node3D = script_res.new()
+	e.position = pos  # before _ready, which records it as home_pos
 	_active_entities.add_child(e)
-	e.position = pos
+	e.arrive()
 	if e.has_signal("defeated"):
 		e.defeated.connect(_on_enemy_defeated)
 	return e
@@ -328,7 +342,9 @@ func _on_boss_defeated() -> void:
 	var rank: String = _run_metrics.compute_rank()
 	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
 	if gs != null and gs.has_method("record_run_result"):
-		gs.record_run_result(district_id, _run_metrics.elapsed, score, rank, _run_metrics.mode)
+		var res: Dictionary = gs.record_run_result(district_id, _run_metrics.elapsed, score, rank, _run_metrics.mode)
+		if _ghost != null:
+			_ghost.finish(bool(res["new_best_time"]))
 		var sm := get_node_or_null("/root/SaveManager")
 		if sm != null:
 			sm.save_state(gs)
@@ -355,6 +371,8 @@ func _on_boss_defeated() -> void:
 
 func _physics_process(delta: float) -> void:
 	_run_metrics.tick(delta)
+	if _ghost != null:
+		_ghost.tick(_run_metrics.elapsed, current_sector)
 	if hud != null and hud.has_method("set_run_readout"):
 		hud.set_run_readout(_run_metrics.get_hud_summary())
 	if player == null:

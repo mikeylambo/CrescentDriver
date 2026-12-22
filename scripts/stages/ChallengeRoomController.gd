@@ -133,8 +133,9 @@ func load_room(idx: int) -> void:
 
 func _spawn_enemy(script_res: Script, pos: Vector3) -> Node:
 	var e: Node3D = script_res.new()
+	e.position = pos  # before _ready, which records it as home_pos
 	_active_entities.add_child(e)
-	e.position = pos
+	e.arrive()
 	if e.has_signal("defeated"):
 		e.defeated.connect(_on_enemy_defeated)
 	return e
