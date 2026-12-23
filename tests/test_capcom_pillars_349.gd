@@ -47,6 +47,13 @@ func _test_pillar4_drawing_and_vfx(r) -> void:
 	var prev := p.get_node("DrawPreview") as MeshInstance3D
 	r.assert_true(prev.visible and prev.mesh != null, "DrawPreview renders tapered 3D ink ribbon while drawing")
 	r.assert_true(prev.material_override != null, "DrawPreview applies live color-shifted glowing material")
+	# It was once switched on but invisible: one-sided, and facing away for most stroke directions.
+	const Warmup := preload("res://scripts/visual/ShaderWarmup.gd")
+	for ink in [prev, prev.get_node("Core")]:
+		var m := (ink as MeshInstance3D).material_override as StandardMaterial3D
+		r.assert_eq(m.cull_mode, BaseMaterial3D.CULL_DISABLED, "%s ink shows from both sides" % ink.name)
+		r.assert_true(Warmup.covers(m), "%s ink shader is pre-compiled" % ink.name)
+		r.assert_true((ink as MeshInstance3D).mesh.get_aabb().position.y > 0.0, "%s ink stays above the floor" % ink.name)
 	p.free()
 
 	var ec: Node3D = load("res://scripts/combat/EnergyConstruct.gd").new()

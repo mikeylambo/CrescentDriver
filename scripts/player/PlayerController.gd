@@ -749,12 +749,12 @@ func _update_draw_preview() -> void:
 		shape_lbl.pixel_size = 0.0075
 		shape_lbl.outline_size = 8
 		shape_lbl.outline_modulate = Color(0.03, 0.06, 0.14, 0.95)
-		shape_lbl.position = Vector3(0.0, 1.48, 0.25)
+		shape_lbl.position = Vector3(0.0, 1.66, 0.25)
 		shape_lbl.visible = false
 		add_child(shape_lbl)
 	if preview == null:
 		return
-	if not is_drawing or stroke_points.size() < 2:
+	if not is_drawing or stroke_points.is_empty():
 		preview.visible = false
 		if shape_lbl != null:
 			shape_lbl.visible = false
@@ -771,43 +771,23 @@ func _update_draw_preview() -> void:
 	var ready_fresh: bool = (stype != "none")
 	var ribbon_col := Color(0.66, 0.38, 1.0) if is_raw_mode else (Color(1.0, 0.84, 0.26) if ready_fresh else Color(0.28, 0.95, 1.0))
 
+	# Drawn ink (GDD: white core, coloured outer glow) with a pen tip on the newest point.
+	var core := preview.get_node_or_null("Core") as MeshInstance3D
+	if core == null:
+		core = MeshInstance3D.new()
+		core.name = "Core"
+		core.material_override = _ink_material()
+		core.material_override.albedo_color = Color(1.0, 1.0, 0.97)
+		core.material_override.emission = Color(1.0, 1.0, 0.97)
+		preview.add_child(core)
+		preview.material_override = _ink_material()
 	var mat := preview.material_override as StandardMaterial3D
-	if mat == null:
-		mat = StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.emission_enabled = true
-		preview.material_override = mat
 	mat.albedo_color = ribbon_col
 	mat.emission = ribbon_col
 	mat.emission_energy_multiplier = 2.4 if ready_fresh else 1.6
-
-	# Tapered glowing 3D calligraphy ribbon
-	var im := ImmediateMesh.new()
-	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	var n := stroke_points.size()
-	for i in range(n):
-		var q := stroke_points[i]
-		var cur := Vector2(facing * 0.65 + q.x * 0.65, 0.55 - q.y * 0.65)
-		var tan := Vector2.RIGHT
-		if i + 1 < n:
-			var qn := stroke_points[i + 1]
-			var nxt := Vector2(facing * 0.65 + qn.x * 0.65, 0.55 - qn.y * 0.65)
-			if nxt.distance_to(cur) > 0.0001:
-				tan = (nxt - cur).normalized()
-		elif i > 0:
-			var qp := stroke_points[i - 1]
-			var prv := Vector2(facing * 0.65 + qp.x * 0.65, 0.55 - qp.y * 0.65)
-			if cur.distance_to(prv) > 0.0001:
-				tan = (cur - prv).normalized()
-		var t_ratio := float(i) / float(maxi(1, n - 1))
-		var taper := sin(t_ratio * PI)
-		var half_w := lerpf(0.015, 0.055 if ready_fresh else 0.038, taper)
-		var perp := Vector2(-tan.y, tan.x) * half_w
-		im.surface_add_vertex(Vector3(cur.x + perp.x, cur.y + perp.y, 0.14))
-		im.surface_add_vertex(Vector3(cur.x - perp.x, cur.y - perp.y, 0.14))
-	im.surface_end()
-	preview.mesh = im
+	var pts := _preview_points()
+	preview.mesh = _ink_ribbon(pts, 0.075 if ready_fresh else 0.058, 0.115, 0.14)
+	core.mesh = _ink_ribbon(pts, 0.026, 0.055, 0.16)
 
 	if shape_lbl != null:
 		if ready_fresh:
@@ -817,6 +797,57 @@ func _update_draw_preview() -> void:
 			shape_lbl.visible = true
 		else:
 			shape_lbl.visible = false
+
+## Both sides visible: a ribbon's facing flips with the stroke direction.
+func _ink_material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.emission_enabled = true
+	return m
+
+## Stroke in player space, beside Crescent. The stick draws around its own centre; a mouse stroke
+## starts at zero, so it is centred on what has been drawn. Always kept above her feet.
+func _preview_points() -> PackedVector2Array:
+	const SIZE := 0.62
+	var lo := stroke_points[0]
+	var hi := lo
+	for q in stroke_points:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	var mid := (lo + hi) * 0.5 if is_mouse_drawing else Vector2.ZERO
+	var base_y := maxf(0.62, 0.16 + (hi.y - mid.y) * SIZE)
+	var out := PackedVector2Array()
+	for q in stroke_points:
+		out.append(Vector2(facing * 0.80 + (q.x - mid.x) * SIZE, base_y - (q.y - mid.y) * SIZE))
+	return out
+
+func _ink_ribbon(pts: PackedVector2Array, half_width: float, tip: float, z: float) -> ImmediateMesh:
+	var im := ImmediateMesh.new()
+	var n := pts.size()
+	if n >= 2:
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		var tangent := Vector2.RIGHT
+		for i in n:
+			var d := pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]
+			if d.length_squared() > 0.000001:
+				tangent = d.normalized()
+			# Thin where the stroke began, full width at the pen.
+			var w := half_width * lerpf(0.45, 1.0, minf(1.0, 3.0 * float(i) / float(n - 1)))
+			var perp := Vector2(-tangent.y, tangent.x) * w
+			im.surface_add_vertex(Vector3(pts[i].x + perp.x, pts[i].y + perp.y, z))
+			im.surface_add_vertex(Vector3(pts[i].x - perp.x, pts[i].y - perp.y, z))
+		im.surface_end()
+	var c := pts[n - 1]
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 10:
+		var a0 := TAU * k / 10.0
+		var a1 := TAU * (k + 1) / 10.0
+		im.surface_add_vertex(Vector3(c.x, c.y, z + 0.01))
+		im.surface_add_vertex(Vector3(c.x + cos(a0) * tip, c.y + sin(a0) * tip, z + 0.01))
+		im.surface_add_vertex(Vector3(c.x + cos(a1) * tip, c.y + sin(a1) * tip, z + 0.01))
+	im.surface_end()
+	return im
 
 func _process_pending_echoes(delta: float) -> void:
 	if pending_echoes.is_empty():
