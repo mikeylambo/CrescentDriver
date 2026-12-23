@@ -22,6 +22,8 @@ var _arena := {}        # arena number -> [frames, total ms]
 var _slow_ms := 0.0    # real time spent in hit-stop / slow motion
 var _freezes := 0      # gaps over 0.5 s (loading, or a tab switch)
 var _worst_ms := 0.0
+var _away_ms := 0.0   # gaps over AWAY_MS: the tab was in the background, not a freeze
+const AWAY_MS := 3000.0
 var _player: Node = null
 var _scene_t0 := 0.0
 var _draw_t0 := -1.0
@@ -54,6 +56,7 @@ func _reset(scene_name: String) -> void:
 	_slow_ms = 0.0
 	_freezes = 0
 	_worst_ms = 0.0
+	_away_ms = 0.0
 	_last_usec = 0
 
 func _on_node_added(n: Node) -> void:
@@ -84,7 +87,9 @@ func _sample_frame() -> void:
 	var running := _last_usec > 0 and not get_tree().paused and _now() - _scene_t0 > PERF_WARMUP
 	var valid := running and ms < 500.0
 	_last_usec = now
-	if running:
+	if running and ms >= AWAY_MS:
+		_away_ms += ms
+	elif running:
 		_worst_ms = maxf(_worst_ms, ms)
 		_freezes += 1 if ms >= 500.0 else 0
 	if valid and _frame_ms.size() < 60 * 60 * 20:
@@ -135,6 +140,7 @@ func _capture_perf() -> void:
 	p["platform"] = OS.get_name()
 	p["freezes"] = _freezes
 	p["worst_frame_ms"] = snappedf(_worst_ms, 1.0)
+	p["away_s"] = snappedf(_away_ms / 1000.0, 0.1)
 	p["slow_motion_s"] = snappedf(_slow_ms / 1000.0, 0.1)
 	var arenas := {}
 	for k in _arena:
@@ -144,9 +150,9 @@ func _capture_perf() -> void:
 static func _perf_line(p: Dictionary) -> String:
 	if p.is_empty():
 		return "performance: not enough frames"
-	return "fps avg %.1f · 1%% low %.1f · frames over budget %.1f%% · hitches %d · worst sim step per second %.2f ms (budget %.0f)\nfps by arena %s · freezes %d · worst frame %d ms · hit-stop and slow motion %.1f s\n%s · %s · %s" % [
+	return "fps avg %.1f · 1%% low %.1f · frames over budget %.1f%% · hitches %d · worst sim step per second %.2f ms (budget %.0f)\nfps by arena %s · freezes %d · worst frame %d ms · away %.0f s · hit-stop and slow motion %.1f s\n%s · %s · %s" % [
 		p.fps_avg, p.fps_1pct_low, p.over_budget_pct, p.hitches, p.sim_ms_peak, SIM_BUDGET_MS,
-		JSON.stringify(p.get("arena_fps", {})), p.get("freezes", 0), p.get("worst_frame_ms", 0), p.get("slow_motion_s", 0.0),
+		JSON.stringify(p.get("arena_fps", {})), p.get("freezes", 0), p.get("worst_frame_ms", 0), p.get("away_s", 0.0), p.get("slow_motion_s", 0.0),
 		p.platform, p.screen, p.gpu]
 
 func _process(_d: float) -> void:

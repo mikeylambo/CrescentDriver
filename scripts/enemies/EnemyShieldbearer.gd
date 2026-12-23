@@ -10,6 +10,10 @@ func _init() -> void:
 	hit_radius = 0.38
 	shield_dir_x = -1.0
 
+func _physics_process(delta: float) -> void:
+	stagger_timer = maxf(0.0, stagger_timer - delta)
+	_touch_player()
+
 func _build_mesh() -> void:
 	# Squat mech: navy legs, pearl torso + head with cyan visor, glowing crescent shield.
 	var navy := Art.mat(Art.NAVY)

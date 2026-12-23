@@ -1,5 +1,7 @@
 extends Node3D
 
+const GameOverScript := preload("res://scripts/ui/GameOverOverlay.gd")
+
 ## Phase 6 — Challenge Rooms (3 Curated Mastery Trials).
 ## Room 1: Bank-Shot Gallery (Shieldbearers + Lancers + Reflector Walls)
 ## Room 2: Sky Chain (Open abyss + aerial Gliders & Swarmlets)
@@ -198,6 +200,9 @@ func _complete_challenges() -> void:
 func _on_player_defeated() -> void:
 	if all_cleared:
 		return
+	GameOverScript.open(self, _retry, true)
+
+func _retry() -> void:
 	_run_metrics.reset("challenge_rooms", "challenge")
 	load_room(0)
 

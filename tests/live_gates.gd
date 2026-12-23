@@ -55,9 +55,9 @@ func _initialize() -> void:
 	gs.active_slot = 3
 	gs.reset_progress_for_new_game()
 	gs.haptics_enabled = false
-	# Optional part names after "--" (spawns shards seals effects ghost) so parts can run side by side.
+	# Optional part names after "--" (spawns shards seals effects ghost body defeat) so parts can run side by side.
 	var only := OS.get_cmdline_user_args()
-	for part in ["spawns", "shards", "seals", "effects", "ghost"]:
+	for part in ["spawns", "shards", "seals", "effects", "ghost", "body", "defeat"]:
 		if only.is_empty() or part in only:
 			await call("test_" + part)
 	print("=== LIVE SUMMARY: %d passed, %d failed ===" % [_pass, _fail])
@@ -211,6 +211,133 @@ func test_effects() -> void:
 	gs.active_rule = "standard"
 	ok(seen > 100, "effects were on screen (%d samples)" % seen)
 	ok(bad.is_empty(), "effect materials missing from ShaderWarmup: %s" % [bad.keys()])
+
+func _clear_enemies() -> void:
+	for e in enemies():
+		e.queue_free()
+	await frames(40)
+
+## Body contact, guard rules and footing (third playtest notes).
+func test_body() -> void:
+	await open_stage("sunline", 0)
+	await _clear_enemies()
+	# Boots on the deck while standing, and a stance that breathes.
+	var sk: Skeleton3D = player.find_child("GeneralSkeleton", true, false)
+	var boots: Array = player.find_child("HeroFX", true, false)._boots
+	var hand: Node3D = player.find_child("HeroFX", true, false)._hand
+	var rest_y: float = (sk.global_transform * sk.get_bone_global_rest(sk.find_bone("LeftFoot"))).origin.y
+	var lo := INF
+	var hand_lo := INF
+	var hand_hi := -INF
+	for i in 100:
+		await process_frame
+		lo = minf(lo, minf(boots[0].global_position.y, boots[1].global_position.y) - rest_y)
+		hand_lo = minf(hand_lo, hand.global_position.y)
+		hand_hi = maxf(hand_hi, hand.global_position.y)
+	ok(absf(lo) < 0.006, "standing boots rest on the deck (gap %.3f m)" % lo)
+	ok(hand_hi - hand_lo > 0.01, "standing pose moves (%.3f m)" % (hand_hi - hand_lo))
+	# Walking into any enemy hurts and never lets him through; boosting still passes unhurt.
+	for kind in ["Shieldbearer", "Lancer", "Glider", "Drafter", "Bumper", "Tether"]:
+		for boosting in [false, true]:
+			while Engine.time_scale < 1.0:   # hit-stop from the last bump runs on the real clock
+				await physics_frame
+			var foe: Node3D = load("res://scripts/enemies/Enemy%s.gd" % kind).new()
+			stage.add_child(foe)
+			foe.global_position = Vector3(-2.0, 0.4, 0)
+			foe.home_pos = foe.global_position
+			# Bodies only: hold back shots, walls, pulses and the beam.
+			for timer in ["_clock", "_shot_clock"]:
+				if timer in foe and not (kind == "Glider" and timer == "_clock"):
+					foe.set(timer, 99.0)
+			if "beam_active" in foe:
+				foe.beam_active = false
+				foe._disrupt_timer = 99.0
+			player.reset_for_sector(Vector3(-2.75 if boosting else -3.6, 0.02, 0))
+			player.input_override = {}
+			await frames(3)
+			player.input_override = {"lx": 1.0, "rb": boosting}
+			var max_x := -9.0
+			for i in 40 if boosting else 90:
+				# The Glider sways, so compare against where it is now.
+				await physics_frame
+				max_x = maxf(max_x, player.global_position.x - foe.global_position.x)
+			if boosting:
+				ok(max_x > 0.4 and player.integrity == 100, "boosting passes a %s unhurt (%.2f, hp %d)" % [kind, max_x, player.integrity])
+			else:
+				ok(player.integrity < 100, "touching a %s hurts" % kind)
+				ok(max_x < 0.0, "nobody walks through a %s (got %.2f past it)" % [kind, max_x])
+			foe.queue_free()
+			await frames(1)
+	# Guard plants him; the Pulse Ring lets him boost shielded.
+	for ring in [false, true]:
+		player.reset_for_sector(Vector3(-3.0, 0.02, 0))
+		player.input_override = {"lt": true}
+		await frames(20)
+		player.ring_shield_timer = 1.7 if ring else 0.0
+		player.input_override = {"lt": true, "lx": 1.0, "rb": true}
+		await frames(3)
+		ok((player.dash_timer > 0.0) == ring, "boost while guarding, Pulse Ring %s" % ring)
+		player.input_override = {}
+		await frames(30)
+	# Boot jets fire only while boosting, and his body points along the boost.
+	player.reset_for_sector(Vector3(-3.0, 0.02, 0))
+	var rig: Node3D = player.find_child("HeroFX", true, false).get_parent()
+	var jet: Node3D = player.find_child("HeroFX", true, false)._jets[0]
+	await frames(20)
+	ok(not jet.visible, "boot jets are off while standing")
+	player.input_override = {"ly": -1.0, "rb": true}
+	await frames(8)
+	ok(jet.visible and rig.rotation.z > 1.2, "boosting up: jets on, body points up (%.2f rad)" % rig.rotation.z)
+	player.input_override = {}
+	await frames(90)
+	ok(not jet.visible and absf(rig.rotation.z) < 0.02 and rig.position.length() < 0.02, "jets off and upright again")
+	# Every fall costs exactly one Integrity pip.
+	player.reset_for_sector(Vector3(-3.0, 0.02, 0))
+	for i in 3:
+		player.apply_pit_fall()
+	ok(player.integrity == 70, "three falls cost three pips (%d)" % player.integrity)
+
+func _press_pad(button: int) -> void:
+	for down in [true, false]:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = button as JoyButton
+		ev.pressed = down
+		Input.parse_input_event(ev)
+		await process_frame
+		await process_frame
+
+## Losing all Integrity shows Game Over, and the pad's face buttons work the menus.
+func test_defeat() -> void:
+	for mode in ["story", "time_attack"]:
+		await open_stage("sunline", 1, mode)
+		await frames(40)
+		player.apply_damage(500)
+		await frames(5)
+		ok(player.defeated and stage.current_sector == 1, mode + ": he falls before anything resets")
+		player.input_override = {"lx": 1.0}
+		var x0: float = player.global_position.x
+		await frames(10)
+		ok(absf(player.global_position.x - x0) < 0.01, mode + ": no control while down")
+		for i in 400:
+			await process_frame
+			if paused:
+				break
+		var over := stage.get_node_or_null("GameOver")
+		ok(paused and over != null and over.visible, mode + ": Game Over is shown and the stage waits")
+		await _press_pad(JOY_BUTTON_A)
+		await frames(3)
+		ok(not paused and not player.defeated and player.integrity == 100, mode + ": pad A retries at full Integrity")
+		ok(stage.current_sector == (1 if mode == "story" else 0), mode + ": retry starts in the right arena")
+	player.input_override = {}
+	var menu: Node = stage.find_child("PauseMenu", true, false)
+	menu.open_menu()
+	await process_frame
+	await _press_pad(JOY_BUTTON_B)
+	ok(not menu.is_open and not paused, "pad B closes the pause menu")
+	menu.open_menu()
+	await process_frame
+	await _press_pad(JOY_BUTTON_A)
+	ok(not menu.is_open and not paused, "pad A picks Resume")
 
 func test_ghost() -> void:
 	Ghost.delete_slot(3)

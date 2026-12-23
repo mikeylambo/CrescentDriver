@@ -34,6 +34,10 @@ var coyote_timer: float = 0.0
 var jump_buffer_timer: float = 0.0
 var drop_timer: float = 0.0
 var guard_held: bool = false
+## Out of Integrity: no input and no more hits until reset_for_sector().
+var defeated: bool = false
+## Colour of the ink being drawn: cyan, gold once a shape reads, violet in Raw.
+var ink_color := Color(0.28, 0.95, 1.0)
 var guard_elapsed: float = 9.0
 var ring_shield_timer: float = 0.0
 var regen_lock_timer: float = 0.0
@@ -256,6 +260,8 @@ func cancel_active_draw() -> void:
 	_update_draw_preview()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if defeated:
+		return
 	if event.is_action_pressed("cancel_draw") and is_drawing:
 		cancel_active_draw()
 		if is_inside_tree() and get_viewport() != null:
@@ -276,6 +282,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func start_boost(input_dir: Vector2, on_ground: bool) -> bool:
 	if boost_cooldown > 0.0 or dash_timer > 0.0:
+		return false
+	# Raising the guard means standing firm. Only the Pulse Ring lets him boost shielded.
+	if guard_held and ring_shield_timer <= 0.0:
 		return false
 	var d := input_dir
 	if d.length() < 0.28:
@@ -404,6 +413,8 @@ func quick_cast() -> Dictionary:
 	return {"cast": true, "shape": shape, "is_fresh": false}
 
 func receive_hit(hit_kind: String, damage: int, attacker: Node = null) -> Dictionary:
+	if defeated:
+		return {"outcome": "invuln", "energy_delta": 0.0, "reflect": false, "stagger_attacker": false}
 	if hit_kind == "melee" and melee_contact_cooldown > 0.0:
 		return {"outcome": "cooldown", "energy_delta": 0.0, "reflect": false, "stagger_attacker": false}
 	if hurt_timer > 0.0 and not (guard_held and guard_elapsed < cfg.parry_window):
@@ -451,7 +462,7 @@ func receive_hit(hit_kind: String, damage: int, attacker: Node = null) -> Dictio
 	return res
 
 func apply_damage(amount: int) -> void:
-	if hurt_timer > 0.0:
+	if hurt_timer > 0.0 or defeated:
 		return
 	var gs := _get_gs()
 	var dmg_mult: float = gs.get_damage_taken_mult() if gs != null and gs.has_method("get_damage_taken_mult") else 1.0
@@ -467,8 +478,20 @@ func apply_damage(amount: int) -> void:
 		jm_h.on_player_hurt(global_position if is_inside_tree() else position, scaled_dmg)
 	_set_anim("Hit_Knockback")
 	if integrity <= 0:
-		_set_anim("Death_A")
-		player_defeated.emit()
+		_fall_defeated()
+
+func _fall_defeated() -> void:
+	if defeated:
+		return
+	defeated = true
+	cancel_active_draw()
+	pending_echoes.clear()
+	guard_held = false
+	dash_timer = 0.0
+	carry_timer = 0.0
+	velocity.x = 0.0
+	_set_anim("Death_A")
+	player_defeated.emit()
 
 func apply_pit_fall() -> void:
 	hurt_timer = 0.0
@@ -486,7 +509,7 @@ func apply_pit_fall() -> void:
 	else:
 		position = target
 	if integrity <= 0:
-		player_defeated.emit()
+		_fall_defeated()
 
 func reset_for_sector(spawn_pos: Vector3) -> void:
 	var target := Vector3(spawn_pos.x, spawn_pos.y, 0.0)
@@ -496,6 +519,7 @@ func reset_for_sector(spawn_pos: Vector3) -> void:
 		position = target
 	safe_ledge_pos = target
 	velocity = Vector3.ZERO
+	defeated = false
 	integrity = 100
 	energy = cfg.max_energy
 	air_boosts = cfg.air_boost_max
@@ -524,6 +548,12 @@ func _physics_process(delta: float) -> void:
 	melee_contact_cooldown = maxf(0.0, melee_contact_cooldown - delta)
 	drop_timer = maxf(0.0, drop_timer - delta)
 
+	if defeated:
+		_prev_pad = _read_pad()
+		velocity = Vector3(0.0, maxf(-cfg.max_fall_speed, velocity.y - cfg.gravity * delta), 0.0)
+		move_and_slide()
+		return
+
 	var pad := _read_pad()
 	var prev := _prev_pad
 	_prev_pad = pad
@@ -532,12 +562,12 @@ func _physics_process(delta: float) -> void:
 	var boost_pressed: bool = (pad.boost and not prev.get("boost", false)) or pad.boost_tap
 	var cancel_pressed: bool = (pad.cancel and not prev.get("cancel", false)) or pad.cancel_tap
 
+	var was_guard := guard_held
+	# A guard pressed mid-boost comes up when the boost ends, unless the Pulse Ring is active.
+	guard_held = bool(pad.guard) and (dash_timer <= 0.0 or ring_shield_timer > 0.0)
 	var shield_vis := get_node_or_null("ShieldVisual")
 	if shield_vis != null:
 		shield_vis.visible = ring_shield_timer > 0.0 or guard_held
-
-	var was_guard := guard_held
-	guard_held = bool(pad.guard)
 	if guard_held and not was_guard:
 		guard_elapsed = 0.0
 	elif guard_held:
@@ -755,6 +785,8 @@ func _update_draw_preview() -> void:
 	if preview == null:
 		return
 	if not is_drawing or stroke_points.is_empty():
+		if is_drawing:
+			ink_color = Color(0.28, 0.95, 1.0)
 		preview.visible = false
 		if shape_lbl != null:
 			shape_lbl.visible = false
@@ -771,6 +803,7 @@ func _update_draw_preview() -> void:
 	var ready_fresh: bool = (stype != "none")
 	var ribbon_col := Color(0.66, 0.38, 1.0) if is_raw_mode else (Color(1.0, 0.84, 0.26) if ready_fresh else Color(0.28, 0.95, 1.0))
 
+	ink_color = ribbon_col
 	# Drawn ink (GDD: white core, coloured outer glow) with a pen tip on the newest point.
 	var core := preview.get_node_or_null("Core") as MeshInstance3D
 	if core == null:
@@ -807,7 +840,7 @@ func _ink_material() -> StandardMaterial3D:
 	return m
 
 ## Stroke in player space, beside Crescent. The stick draws around its own centre; a mouse stroke
-## starts at zero, so it is centred on what has been drawn. Always kept above her feet.
+## starts at zero, so it is centred on what has been drawn. Always kept above his feet.
 func _preview_points() -> PackedVector2Array:
 	const SIZE := 0.62
 	var lo := stroke_points[0]

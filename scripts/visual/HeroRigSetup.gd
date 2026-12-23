@@ -71,6 +71,12 @@ func _ready() -> void:
 	while n != null and not (n is CharacterBody3D):
 		n = n.get_parent()
 	_body = n as CharacterBody3D
+	var sk := find_child("GeneralSkeleton", true, false) as Skeleton3D
+	if _body != null and sk != null and "boost_dir" in _body:
+		var fx := HeroFX.new()
+		fx.name = "HeroFX"
+		add_child(fx)
+		fx.setup(sk, _body)
 
 func try_load_meshy_model(model_path: String = HERO_MODEL_PATH) -> bool:
 	if model_path == "" or not ResourceLoader.exists(model_path):
@@ -103,6 +109,9 @@ func try_load_meshy_model(model_path: String = HERO_MODEL_PATH) -> bool:
 		var lift := HeadLift.new()
 		lift.name = "HeadLift"
 		sk.add_child(lift)
+		_plant = FootPlant.new()
+		_plant.name = "FootPlant"
+		sk.add_child(_plant)
 	using_meshy_model = true
 	if _anim_player != null:
 		_anim_player.root_node = _anim_player.get_path_to(inst)
@@ -130,7 +139,7 @@ func apply_suit(id: String) -> void:
 ## looping/held locomotion state (crossfaded), a full-body one-shot, or an upper-body one-shot
 ## that plays over whatever the legs are doing — drawing and casting never freeze the run.
 const LOCO_CLIPS := {
-	"idle": "Idle_A", "run": "Sprint", "rise": "Jump_air", "fall": "Freefall",
+	"idle": "Fighting_Idle", "run": "Sprint", "rise": "Jump_air", "fall": "Freefall",
 	"guard": "Defend", "draw": "Spell_Simple_Idle", "boost": "Flying_Forward_Super",
 	"shield_boost": "Flying_Forward_Super", "dead": "Death_A",
 }
@@ -149,8 +158,12 @@ const FULL_SHOTS := {"Hit_Knockback": ["Hit_Knockback", 0.45], "Land": ["Jump_La
 const UPPER_BONES := ["Spine", "Chest", "UpperChest", "Neck", "Head",
 	"LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand",
 	"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]
-const RUN_REF_SPEED := 2.6
-const HeadLift := preload("res://scripts/visual/HeadLift.gd")  # m/s at which the run clip plays at 1x
+const RUN_REF_SPEED := 2.6  # m/s at which the run clip plays at 1x
+## Standing states whose boots are planted flat on the deck.
+const PLANTED := ["idle", "draw", "guard"]
+const HeadLift := preload("res://scripts/visual/HeadLift.gd")
+const FootPlant := preload("res://scripts/visual/FootPlant.gd")
+const HeroFX := preload("res://scripts/visual/HeroFX.gd")
 const XFADE := 0.12
 
 var _tree: AnimationTree = null
@@ -158,6 +171,8 @@ var _loco_state := "idle"
 var _shot_timers := {"full": 0.0, "upper": 0.0}
 var _was_air := false
 var _body: CharacterBody3D = null
+var _plant: SkeletonModifier3D = null
+var _arm := 0.0  # drawing arm held out over running or airborne legs
 
 func play_anim(clip_name: String) -> void:
 	active_anim = clip_name
@@ -207,6 +222,18 @@ func _process(delta: float) -> void:
 		vel = motion_override["velocity"]
 		on_floor = motion_override["on_floor"]
 	var target := _loco_state
+	# Drawing never freezes the legs: he keeps running or falling with his arm held out.
+	if target == "draw" and not on_floor:
+		target = "air"
+	elif target == "draw" and absf(vel.x) > 0.4:
+		target = "run"
+	var arm_out := _body != null and bool(_body.get("is_drawing")) and target != "draw"
+	_arm = move_toward(_arm, 1.0 if arm_out else 0.0, delta * 10.0)
+	_tree.set("parameters/arm/blend_amount", _arm)
+	if _plant != null:
+		var planted: bool = on_floor and target in PLANTED and _shot_timers["full"] <= 0.0
+		_plant.weight = move_toward(_plant.weight, 1.0 if planted else 0.0, delta * 10.0)
+	_aim_boost(delta)
 	if target == "air":
 		target = "rise" if vel.y > 0.5 else "fall"
 	if _was_air and on_floor and _loco_state in ["idle", "run"]:
@@ -217,7 +244,21 @@ func _process(delta: float) -> void:
 	var ts := 1.0
 	if target == "run":
 		ts = clampf(absf(vel.x) / RUN_REF_SPEED, 0.7, 1.6)
+	elif target == "dead":
+		ts = 3.0  # the clip takes 3.5 s to reach the ground; Game Over waits about one
 	_tree.set("parameters/loco_ts/scale", ts)
+
+## Boosting, his whole body points where he is going, turning about his middle (GDD: rotated along the boost).
+func _aim_boost(delta: float) -> void:
+	const PIVOT := Vector3(0.0, 0.5, 0.0)
+	if _body == null or not "boost_dir" in _body:
+		return  # ghosts and menu previews place this node themselves
+	var want := 0.0
+	if float(_body.get("dash_timer")) > 0.0:
+		var d: Vector2 = _body.get("boost_dir")
+		want = atan2(d.y, absf(d.x))
+	rotation.z = lerp_angle(rotation.z, want, 1.0 - exp(-delta * (45.0 if want != 0.0 else 16.0)))
+	position = PIVOT - Basis(Vector3(0, 0, 1), rotation.z) * PIVOT
 
 func _build_tree() -> void:
 	for st in LOCO_CLIPS:
@@ -248,15 +289,24 @@ func _build_tree() -> void:
 	bt.add_node("full_anim", AnimationNodeAnimation.new(), Vector2(400, 150))
 	bt.connect_node("full", 0, "loco_ts")
 	bt.connect_node("full", 1, "full_anim")
+	var arm := AnimationNodeBlend2.new()
+	arm.filter_enabled = true
+	bt.add_node("arm", arm, Vector2(620, 0))
+	var arm_anim := AnimationNodeAnimation.new()
+	arm_anim.animation = LOCO_CLIPS["draw"]
+	bt.add_node("arm_anim", arm_anim, Vector2(480, 220))
+	bt.connect_node("arm", 0, "full")
+	bt.connect_node("arm", 1, "arm_anim")
 	var upper := AnimationNodeOneShot.new()
 	upper.fadein_time = 0.06
 	upper.fadeout_time = 0.18
 	upper.filter_enabled = true
 	for path in _upper_track_paths():
 		upper.set_filter_path(path, true)
+		arm.set_filter_path(path, true)
 	bt.add_node("upper", upper, Vector2(700, 0))
 	bt.add_node("upper_anim", AnimationNodeAnimation.new(), Vector2(550, 150))
-	bt.connect_node("upper", 0, "full")
+	bt.connect_node("upper", 0, "arm")
 	bt.connect_node("upper", 1, "upper_anim")
 	bt.connect_node("output", 0, "upper")
 	_tree = AnimationTree.new()

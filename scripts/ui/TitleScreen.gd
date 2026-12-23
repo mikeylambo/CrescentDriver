@@ -44,11 +44,8 @@ func _dress() -> void:
 	MenuKit.add_backdrop(self, "res://assets/textures/parallax/sunline_backdrop.png")
 	var vbox := $Center/VBox as VBoxContainer
 	vbox.custom_minimum_size.x = 420
-	for n in ["Title", "Tagline"]:
-		var l := vbox.get_node_or_null(n) as Control
-		if l != null:
-			l.visible = false
-	var head := MenuKit.make_heading("CRESCENT DRIVER", 60, "DRAW THE ATTACK. MASTER THE MOMENTUM.")
+	$Center/VBox/Title.visible = false
+	var head := MenuKit.make_heading("CRESCENT DRIVER", 60)
 	vbox.add_child(head)
 	vbox.move_child(head, 0)
 	var gap := Control.new()

@@ -186,7 +186,7 @@ Complete Story Mode, master Raw Mode, clear Boss Rush and Challenge Rooms.
 | 8-Way Boost | `RB` (`R1`) + `LS` | Free high-speed directional burst | Low (0.19s) | Preserves velocity during Shield-Boost; 2 air charges |
 | Draw Shape | Hold `RT` (`R2`) + `RS` | Sketch Hybrid or Raw geometry | Medium | Full-speed movement preserved; `B` cancels |
 | Cast / Quick-Cast | Release `RT` / Tap `RT` | Fire fresh shape (+25% Fresh Ink) or repeat last (100%) | Low | Consumes Energy (`12–25` Hybrid; `9–60` Raw) |
-| Guard / Parry | Hold `LT` / Tap `LT` | Block (8 energy) or Timed Parry (0.22s, +15 energy) | Low | Pulse Ring shield absorbs for free ahead of `LT` |
+| Guard / Parry | Hold `LT` / Tap `LT` | Block (8 energy) or Timed Parry (0.22s, +15 energy) | Low | Pulse Ring shield absorbs for free ahead of `LT`; no boosting behind `LT` Guard unless the Pulse Ring is active |
 | Construct Modifier | Hold `X` / `L3` (unlocked Act 4; Arc Bridge always available) | Turn any drawn shape into physical terrain | Medium | Line = platform, Crescent = boost ramp, Circle = bounce pad |
 | Mode Toggle | `Select` / `Tab` | Switch Hybrid ↔ Raw live | Instant | Preserved in all modes |
 
@@ -348,6 +348,8 @@ All physics run on a **60 Hz fixed timestep** (`_physics_process`), calibrated d
 - **Mechanic Payoff:** All four rigid geometric rules overload simultaneously. Features dedicated **Raw Drawing Climax Moments** where Crescent sketches massive freeform energy arcs to bridge collapsing rings and steady the engine, reconciling all four siblings.
 
 ### The 8 Reusable Enemy Archetypes (Physical/Behavioral Counterplay Only)
+**Every enemy hurts on touch.** Bodies are solid: contact costs one Integrity pip (10) and shoves Crescent back. Guard, Parry and the Pulse Ring answer it, and boosting passes through.
+
 1. **Chaser** *(Vertical Slice)* — Aggressive ground/low-hover pursuer. *Beats:* passive standing. *Solved by:* Pulse Ring burst, Parry knockback.
 2. **Shieldbearer** *(Vertical Slice)* — Carries a physical directional front shield (contact-side checked). *Solved by:* Reverse Crescent behind, Boost-flank, or Ricochet bank-shot.
 3. **Glider** *(Vertical Slice)* — High-altitude agile flyer strafing across elevations. *Solved by:* Aimed Line or aerial boost-chain.
@@ -475,7 +477,7 @@ No photorealistic PBR grime, no muddy dark-grey corridors, no excessive full-scr
 ## 24. Animation Direction
 - **Priority:** 1. Gameplay readability → 2. Instant responsiveness → 3. Personality → 4. Realism.
 - **Mixamo Mapping (`exported-model.glb`):**
-  - `Idle_A`, `Run_Anime`, `Jump_Start`, `Jump_air`, `Jump_Land`, `Flying_Forward_Super` (rotated along boost vector), `Shield_Dash_RM` (root-motion stripped), `Spell_Simple_Enter`, `Spell_Simple_Idle`, `Spell_Simple_Shoot`, `Power_Burst`, `Defend`, `Hit_Knockback`, `Death_A`, `Victory_Fist_Pump`.
+  - `Fighting_Idle` (grounded stance, boots planted), `Run_Anime`, `Jump_Start`, `Jump_air`, `Jump_Land`, `Flying_Forward_Super` (rotated along boost vector), `Shield_Dash_RM` (root-motion stripped), `Spell_Simple_Enter`, `Spell_Simple_Idle`, `Spell_Simple_Shoot`, `Power_Burst`, `Defend`, `Hit_Knockback`, `Death_A`, `Victory_Fist_Pump`.
 - **Cancel Behavior:** Drawing and Boosting cancel run/land/recovery animations cleanly on frame 1.
 
 ---

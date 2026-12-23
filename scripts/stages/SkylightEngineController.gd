@@ -1,5 +1,7 @@
 extends Node3D
 
+const GameOverScript := preload("res://scripts/ui/GameOverOverlay.gd")
+
 ## Finale — The Skylight Engine.
 ## Starts in deep twilight with 4 misaligned concentric sibling rings spinning around the sun-prism core.
 ## Sketching Fresh Ink / Raw energy arcs stabilizes each ring; stabilizing all 4 breaks dawn across Meridian!
@@ -160,6 +162,9 @@ func _trigger_dawn() -> void:
 func _on_player_defeated() -> void:
 	if dawn_broken:
 		return
+	GameOverScript.open(self, _retry, false)
+
+func _retry() -> void:
 	rings_stabilized = 0
 	dawn_broken = false
 	_hazard_timer = 1.8

@@ -108,12 +108,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	var is_esc: bool = (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
-	if event.is_action_pressed("pause") or is_esc:
+	if event.is_action_pressed("pause") or is_esc or (is_open and event.is_action_pressed("ui_cancel")):
 		if not is_open:
 			var parent := get_parent()
 			if parent != null:
 				var vic := parent.get_node_or_null("VictoryOverlay") as CanvasLayer
-				if vic != null and vic.visible:
+				if (vic != null and vic.visible) or parent.get_node_or_null("GameOver") != null:
 					return
 				var p := parent.get_node_or_null("CrescentPlayer")
 				if is_esc and p != null and "is_drawing" in p and bool(p.is_drawing):

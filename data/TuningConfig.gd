@@ -54,4 +54,4 @@ extends Resource
 @export var crescent_speed: float = 4.30
 @export var return_speed: float = 5.40
 @export var bridge_duration: float = 5.0
-@export var pit_damage: int = 15
+@export var pit_damage: int = 10

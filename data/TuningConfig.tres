@@ -43,4 +43,4 @@ line_speed = 6.5
 crescent_speed = 4.3
 return_speed = 5.4
 bridge_duration = 5.0
-pit_damage = 15
+pit_damage = 10

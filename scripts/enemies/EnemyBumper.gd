@@ -35,6 +35,7 @@ func should_knockback_player(outcome: String) -> bool:
 	return not (outcome in ["parry", "iframe", "invuln", "cooldown", "ring_absorb"])
 
 func _physics_process(delta: float) -> void:
+	_touch_player()
 	knockback_vx *= exp(-delta * 7.0)
 	global_position.x += knockback_vx * delta
 	global_position.z = 0.0

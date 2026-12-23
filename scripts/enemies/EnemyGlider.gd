@@ -23,6 +23,8 @@ func _build_mesh() -> void:
 	Art.eye(self, Vector3(0, 0, 0.1), 0.06, Art.CYAN)
 
 func _physics_process(delta: float) -> void:
+	stagger_timer = maxf(0.0, stagger_timer - delta)
+	_touch_player()
 	_clock += delta
 	knockback_vx *= exp(-delta * 7.0)
 	global_position.x = home_pos.x + sin(_clock * 1.3) * 1.2 + knockback_vx * delta
