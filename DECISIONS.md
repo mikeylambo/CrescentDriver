@@ -70,3 +70,5 @@
 | 2026-12-23 | Playtest report lists gaps over 3 s as "away", not as freezes | An 84 s tab switch was reported as the worst frame | Playtest |
 | 2026-12-23 | Every enemy hurts on touch (one pip and a shove), not only the Shieldbearer: Lancer, Glider, Drafter, and the bodies of Bumper and Tether | Playtester's call after walking through enemies unharmed | Enemies, Balance |
 | 2026-12-23 | Tagline removed from the title screen | Playtester's request | UI |
+| 2026-12-23 | Holding the D-pad or left stick repeats menu movement (0.38 s, then 9 a second) | Playtester's request; Godot only repeats held keys | UI, Input |
+| 2026-12-23 | Switching rules plays a short two-note cue; the second note is different for each rule | Playtester's request; the active rule can be heard without looking at the HUD | Audio, Combat |

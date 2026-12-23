@@ -8,7 +8,10 @@ const SAMPLE_RATE := 22050
 const DUCK_DB := -4.0
 const DUCK_DURATION := 0.35
 
-const PITCH_DRIFT := {"victory": 0.0, "dawn": 0.0, "boss_phase": 0.0, "ui_confirm": 0.01, "ui_back": 0.01, "parry": 0.015}
+const PITCH_DRIFT := {"victory": 0.0, "dawn": 0.0, "boss_phase": 0.0, "ui_confirm": 0.01, "ui_back": 0.01, "parry": 0.015,
+	"rule_standard": 0.0, "rule_ricochet": 0.0, "rule_afterimage": 0.0, "rule_split": 0.0}
+## Second note of each rule's switch sound (Hz), rising through a pentatonic scale.
+const RULE_NOTES := {"standard": 783.99, "ricochet": 880.0, "afterimage": 1046.5, "split": 1174.66}
 
 var _streams: Dictionary = {}
 var _sfx_players: Array[AudioStreamPlayer] = []
@@ -128,6 +131,9 @@ func play_shield_clank() -> void:
 func play_cast_reject() -> void:
 	play_sfx("cast_reject", false)
 
+func play_rule_switch(rule: String) -> void:
+	play_sfx("rule_" + rule)
+
 func play_draw_start() -> void:
 	play_sfx("draw_start", false)
 
@@ -172,6 +178,9 @@ func _build_sfx_bank() -> void:
 	_streams["ui_move"] = _bell([1760.0], 0.045, 0.12, 0.0)
 	_streams["ui_confirm"] = _synth_arpeggio([1046.5, 1568.0], 0.05, 0.22)
 	_streams["ui_back"] = _synth_sweep(700.0, 420.0, 0.07, 0.20, 0.0)
+	# Rule switch: one shared tick, then a note of its own, so the active rule can be heard.
+	for rule in RULE_NOTES:
+		_streams["rule_" + rule] = _synth_arpeggio([587.33, RULE_NOTES[rule]], 0.045, 0.20)
 	_streams["ui_deny"] = _layered({"body": [200.0, 170.0], "dur": 0.10, "amp": 0.22, "noise": 0.05, "click": 0.0, "detune": 0.05})
 
 ## One-shot impact voice. Keys: body [f0, f1] pitch drop, dur, amp, noise (mix), noise_hp (hissy

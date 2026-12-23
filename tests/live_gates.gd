@@ -291,6 +291,22 @@ func test_body() -> void:
 	player.input_override = {}
 	await frames(90)
 	ok(not jet.visible and absf(rig.rotation.z) < 0.02 and rig.position.length() < 0.02, "jets off and upright again")
+	# Each rule announces itself with its own sound; with nothing to switch to it stays quiet.
+	var am := root.get_node("AudioManager")
+	player.input_override = null
+	am.last_sfx_played = ""
+	gs.reset_progress_for_new_game()
+	await _press_pad(JOY_BUTTON_DPAD_RIGHT)
+	ok(am.last_sfx_played == "", "no switch sound with one rule")
+	gs.unlock_all_for_lab()
+	var heard := {}
+	for i in 4:
+		await _press_pad(JOY_BUTTON_DPAD_RIGHT)
+		await frames(2)
+		ok(am.last_sfx_played == "rule_" + gs.active_rule and am.has_cue(am.last_sfx_played), "switching to %s sounds" % gs.active_rule)
+		heard[am._streams[am.last_sfx_played].data] = true
+	ok(heard.size() == 4, "the four rules sound different (%d)" % heard.size())
+	gs.reset_progress_for_new_game()
 	# Every fall costs exactly one Integrity pip.
 	player.reset_for_sector(Vector3(-3.0, 0.02, 0))
 	for i in 3:
@@ -305,6 +321,18 @@ func _press_pad(button: int) -> void:
 		Input.parse_input_event(ev)
 		await process_frame
 		await process_frame
+
+func _hold_down(source: String, on: bool) -> void:
+	if source == "D-pad":
+		var b := InputEventJoypadButton.new()
+		b.button_index = JOY_BUTTON_DPAD_DOWN
+		b.pressed = on
+		Input.parse_input_event(b)
+	else:
+		var m := InputEventJoypadMotion.new()
+		m.axis = JOY_AXIS_LEFT_Y
+		m.axis_value = 1.0 if on else 0.0
+		Input.parse_input_event(m)
 
 ## Losing all Integrity shows Game Over, and the pad's face buttons work the menus.
 func test_defeat() -> void:
@@ -334,6 +362,31 @@ func test_defeat() -> void:
 	await process_frame
 	await _press_pad(JOY_BUTTON_B)
 	ok(not menu.is_open and not paused, "pad B closes the pause menu")
+	# A tap moves one item; holding the D-pad or stick keeps going, and letting go stops it.
+	menu.open_menu()
+	await process_frame
+	var moves := [0]
+	root.gui_focus_changed.connect(func(_c): moves[0] += 1)
+	await _press_pad(JOY_BUTTON_DPAD_DOWN)
+	await create_timer(0.6, true, false, true).timeout
+	ok(moves[0] == 1, "a D-pad tap moves one item (%d)" % moves[0])
+	for source in ["D-pad", "stick"]:
+		menu.close_menu()
+		menu.open_menu()
+		await process_frame
+		moves[0] = 0
+		_hold_down(source, true)
+		var until := Time.get_ticks_msec() + 800
+		while Time.get_ticks_msec() < until:
+			await process_frame
+		var held: int = moves[0]
+		_hold_down(source, false)
+		ok(held >= 3 and held <= 6, "holding the %s keeps moving (%d in 0.8 s)" % [source, held])
+		until = Time.get_ticks_msec() + 500
+		while Time.get_ticks_msec() < until:
+			await process_frame
+		ok(moves[0] - held <= 1, "letting go of the %s stops it" % source)
+	menu.close_menu()
 	menu.open_menu()
 	await process_frame
 	await _press_pad(JOY_BUTTON_A)
