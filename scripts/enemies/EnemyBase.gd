@@ -27,6 +27,7 @@ var home_pos: Vector3 = Vector3.ZERO
 const SPAWN_WARNING := 0.6   # GDD §19: every spawn telegraphs this long
 const SPAWN_CLEARANCE := 1.2 # and never lands on top of the player
 const ARENA_HALF_X := 6.5
+const TOUCH_DAMAGE := 10     # one Integrity pip
 var arriving := false        # true while only the ring marker is showing: harmless and unhittable
 var _arrive_t := 0.0
 var _arrive_hidden: Array[Node3D] = []
@@ -164,6 +165,21 @@ func on_parried(player_pos: Vector3) -> void:
 	if push_dir == 0.0:
 		push_dir = 1.0
 	knockback_vx = push_dir * 4.5
+
+## Every enemy body is solid: touching it hurts and shoves Crescent back out the way he came.
+## Boosting passes through, so flanking stays free. (Chasers and Swarmlets hit in their own chase code.)
+func _touch_player() -> void:
+	var p := _find_player()
+	if p == null or stagger_timer > 0.0 or p.dash_timer > 0.0 or p.carry_timer > 0.0:
+		return
+	var d := Vector2(p.global_position.x - global_position.x, p.global_position.y + 0.46 - global_position.y)
+	if absf(d.x) > hit_radius + 0.08 or absf(d.y) > hit_radius + 0.38:
+		return
+	var outcome := str(p.receive_hit("melee", TOUCH_DAMAGE, self).get("outcome", "damage"))
+	if outcome in ["parry", "iframe", "ring_absorb"]:
+		return
+	var side: float = signf(d.x) if d.x != 0.0 else -p.facing
+	p.apply_external_knockback(side * 4.2, 1.6 if outcome in ["damage", "guard_break"] else 0.0, 0.18)
 
 func _find_player() -> Node3D:
 	if not is_inside_tree():

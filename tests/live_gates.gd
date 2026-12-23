@@ -219,7 +219,6 @@ func _clear_enemies() -> void:
 
 ## Body contact, guard rules and footing (third playtest notes).
 func test_body() -> void:
-	const Shieldbearer := preload("res://scripts/enemies/EnemyShieldbearer.gd")
 	await open_stage("sunline", 0)
 	await _clear_enemies()
 	# Boots on the deck while standing, and a stance that breathes.
@@ -237,29 +236,38 @@ func test_body() -> void:
 		hand_hi = maxf(hand_hi, hand.global_position.y)
 	ok(absf(lo) < 0.006, "standing boots rest on the deck (gap %.3f m)" % lo)
 	ok(hand_hi - hand_lo > 0.01, "standing pose moves (%.3f m)" % (hand_hi - hand_lo))
-	# Walking into a Shieldbearer hurts and never lets him through; boosting still flanks it.
-	var sb := Shieldbearer.new()
-	stage.add_child(sb)
-	sb.global_position = Vector3(-2.0, 0.4, 0)
-	player.global_position = Vector3(-3.6, 0.02, 0)
-	player.input_override = {"lx": 1.0}
-	var max_x := -9.0
-	for i in 180:
-		await physics_frame
-		max_x = maxf(max_x, player.global_position.x)
-	ok(player.integrity < 100, "walking into a Shieldbearer hurts")
-	ok(max_x < sb.global_position.x, "nobody walks through a Shieldbearer (got to %.2f)" % max_x)
-	while Engine.time_scale < 1.0:   # hit-stop from the last bump runs on the real clock
-		await physics_frame
-	player.reset_for_sector(Vector3(-2.75, 0.02, 0))
-	player.input_override = {}
-	await frames(3)
-	player.input_override = {"lx": 1.0, "rb": true}
-	await frames(2)
-	player.input_override = {"lx": 1.0}
-	await frames(40)
-	ok(player.global_position.x > sb.global_position.x + 0.4 and player.integrity == 100, "boosting flanks a Shieldbearer unhurt (x %.2f, hp %d)" % [player.global_position.x, player.integrity])
-	sb.queue_free()
+	# Walking into any enemy hurts and never lets him through; boosting still passes unhurt.
+	for kind in ["Shieldbearer", "Lancer", "Glider", "Drafter", "Bumper", "Tether"]:
+		for boosting in [false, true]:
+			while Engine.time_scale < 1.0:   # hit-stop from the last bump runs on the real clock
+				await physics_frame
+			var foe: Node3D = load("res://scripts/enemies/Enemy%s.gd" % kind).new()
+			stage.add_child(foe)
+			foe.global_position = Vector3(-2.0, 0.4, 0)
+			foe.home_pos = foe.global_position
+			# Bodies only: hold back shots, walls, pulses and the beam.
+			for timer in ["_clock", "_shot_clock"]:
+				if timer in foe and not (kind == "Glider" and timer == "_clock"):
+					foe.set(timer, 99.0)
+			if "beam_active" in foe:
+				foe.beam_active = false
+				foe._disrupt_timer = 99.0
+			player.reset_for_sector(Vector3(-2.75 if boosting else -3.6, 0.02, 0))
+			player.input_override = {}
+			await frames(3)
+			player.input_override = {"lx": 1.0, "rb": boosting}
+			var max_x := -9.0
+			for i in 40 if boosting else 90:
+				# The Glider sways, so compare against where it is now.
+				await physics_frame
+				max_x = maxf(max_x, player.global_position.x - foe.global_position.x)
+			if boosting:
+				ok(max_x > 0.4 and player.integrity == 100, "boosting passes a %s unhurt (%.2f, hp %d)" % [kind, max_x, player.integrity])
+			else:
+				ok(player.integrity < 100, "touching a %s hurts" % kind)
+				ok(max_x < 0.0, "nobody walks through a %s (got %.2f past it)" % [kind, max_x])
+			foe.queue_free()
+			await frames(1)
 	# Guard plants him; the Pulse Ring lets him boost shielded.
 	for ring in [false, true]:
 		player.reset_for_sector(Vector3(-3.0, 0.02, 0))

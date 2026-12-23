@@ -39,6 +39,8 @@ func take_hit(damage: int, impact_pos: Vector2, knockback: float = 0.0, is_radia
 	return super.take_hit(damage, impact_pos, knockback, is_radial)
 
 func _physics_process(delta: float) -> void:
+	stagger_timer = maxf(0.0, stagger_timer - delta)
+	_touch_player()
 	if not beam_active:
 		_disrupt_timer -= delta
 		if _disrupt_timer <= 0.0:

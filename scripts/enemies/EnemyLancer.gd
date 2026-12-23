@@ -32,6 +32,8 @@ func _build_mesh() -> void:
 	add_child(_telegraph_ring)
 
 func _physics_process(delta: float) -> void:
+	stagger_timer = maxf(0.0, stagger_timer - delta)
+	_touch_player()
 	_clock -= delta
 	if _telegraph_ring != null:
 		_telegraph_ring.visible = _clock > 0.0 and _clock <= telegraph_time

@@ -348,8 +348,10 @@ All physics run on a **60 Hz fixed timestep** (`_physics_process`), calibrated d
 - **Mechanic Payoff:** All four rigid geometric rules overload simultaneously. Features dedicated **Raw Drawing Climax Moments** where Crescent sketches massive freeform energy arcs to bridge collapsing rings and steady the engine, reconciling all four siblings.
 
 ### The 8 Reusable Enemy Archetypes (Physical/Behavioral Counterplay Only)
+**Every enemy hurts on touch.** Bodies are solid: contact costs one Integrity pip (10) and shoves Crescent back. Guard, Parry and the Pulse Ring answer it, and boosting passes through.
+
 1. **Chaser** *(Vertical Slice)* — Aggressive ground/low-hover pursuer. *Beats:* passive standing. *Solved by:* Pulse Ring burst, Parry knockback.
-2. **Shieldbearer** *(Vertical Slice)* — Carries a physical directional front shield (contact-side checked). *Solved by:* Reverse Crescent behind, Boost-flank, or Ricochet bank-shot. Its body is solid: walking into it costs 10 and shoves Crescent back; boosting passes through.
+2. **Shieldbearer** *(Vertical Slice)* — Carries a physical directional front shield (contact-side checked). *Solved by:* Reverse Crescent behind, Boost-flank, or Ricochet bank-shot.
 3. **Glider** *(Vertical Slice)* — High-altitude agile flyer strafing across elevations. *Solved by:* Aimed Line or aerial boost-chain.
 4. **Lancer** *(Vertical Slice)* — Elevated marksman firing telegraphed volleys. *Solved by:* `LT` Parry (+15 Energy) or Shield-Boost.
 5. **Swarmlet** *(Full Game)* — Small encircling packs. *Solved by:* Pulse Ring AoE or Split.

@@ -76,7 +76,7 @@ func _build() -> void:
 	h.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.12))
 	h.add_theme_constant_override("outline_size", 8)
 	vb.add_child(h)
-	retry_btn = _button(vb, "RESTART RUN" if _timed_run else "RETRY THIS ARENA", _on_retry)
+	retry_btn = _button(vb, "RESTART RUN" if _timed_run else "RETRY", _on_retry)
 	_button(vb, "LEAVE FOR MODES" if _timed_run else "DISTRICT SELECT", _on_leave)
 	center.modulate.a = 0.0
 	center.create_tween().tween_property(center, "modulate:a", 1.0, 0.15)

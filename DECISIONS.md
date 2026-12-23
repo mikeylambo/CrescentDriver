@@ -64,7 +64,9 @@
 | 2026-12-23 | No boosting behind the regular Guard; only the Pulse Ring allows shield-boosting. A guard pressed mid-boost comes up when the boost ends | Playtester's call: "With the pulse ring, yes. Regular shield no" | Combat, Movement |
 | 2026-12-23 | Pit falls cost 10 Integrity (was 15), exactly one HUD pip | 15 against 10-point pips showed as one pip, then two | Balance, HUD |
 | 2026-12-23 | Shieldbearer's body is solid: walking in costs 10 and shoves Crescent out; boosting through still flanks it | It had no behaviour at all and could be walked through | Enemies |
-| 2026-12-23 | Game Over screen on defeat in every stage and mode: he falls, then Retry This Arena (story) or Restart Run (timed modes) | Defeat used to reset the arena instantly with no message | UI |
+| 2026-12-23 | Game Over screen on defeat in every stage and mode: he falls, then Retry (story: this arena) or Restart Run (timed modes) | Defeat used to reset the arena instantly with no message | UI |
 | 2026-12-23 | Pad A/B confirm and go back in all menus | Godot binds no pad button to those menu actions by default | UI, Input |
 | 2026-12-23 | Drawing keeps the legs running or falling with the arm held out; ink gathers at the hand while drawing | Legs froze and slid while drawing on the move | Animation, VFX |
 | 2026-12-23 | Playtest report lists gaps over 3 s as "away", not as freezes | An 84 s tab switch was reported as the worst frame | Playtest |
+| 2026-12-23 | Every enemy hurts on touch (one pip and a shove), not only the Shieldbearer: Lancer, Glider, Drafter, and the bodies of Bumper and Tether | Playtester's call after walking through enemies unharmed | Enemies, Balance |
+| 2026-12-23 | Tagline removed from the title screen | Playtester's request | UI |

@@ -45,6 +45,8 @@ func create_barrier_node() -> StaticBody3D:
 	return wall
 
 func _physics_process(delta: float) -> void:
+	stagger_timer = maxf(0.0, stagger_timer - delta)
+	_touch_player()
 	_clock -= delta
 	if _clock <= 0.0 and is_inside_tree() and get_parent() != null:
 		_clock = barrier_interval
