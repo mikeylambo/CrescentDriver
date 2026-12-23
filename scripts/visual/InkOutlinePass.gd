@@ -4,6 +4,7 @@ extends Node
 ## Lives as an autoload so every stage gets consistent MM11-style silhouettes without per-scene wiring.
 
 const INK_SHADER := preload("res://scripts/visual/InkOutline.gdshader")
+const ShaderWarmup := preload("res://scripts/visual/ShaderWarmup.gd")
 const PASS_NAME := "InkOutlineQuad"
 
 var enabled: bool = true
@@ -17,6 +18,7 @@ func _process(_dt: float) -> void:
 	if quad == null:
 		quad = _make_quad()
 		cam.add_child(quad)
+		ShaderWarmup.attach(cam)   # first frame of a new stage: compile effect shaders now
 	quad.visible = enabled
 
 func _make_quad() -> MeshInstance3D:

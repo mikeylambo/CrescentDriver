@@ -55,9 +55,9 @@ func _initialize() -> void:
 	gs.active_slot = 3
 	gs.reset_progress_for_new_game()
 	gs.haptics_enabled = false
-	# Optional part names after "--" (spawns shards seals ghost) so parts can run side by side.
+	# Optional part names after "--" (spawns shards seals effects ghost) so parts can run side by side.
 	var only := OS.get_cmdline_user_args()
-	for part in ["spawns", "shards", "seals", "ghost"]:
+	for part in ["spawns", "shards", "seals", "effects", "ghost"]:
 		if only.is_empty() or part in only:
 			await call("test_" + part)
 	print("=== LIVE SUMMARY: %d passed, %d failed ===" % [_pass, _fail])
@@ -184,6 +184,33 @@ func test_seals() -> void:
 			await frames(3)
 			ok(gs.prism_shards.has(id), id + " collects once open")
 	gs.active_rule = "standard"
+
+## Every effect material in a real fight must be one ShaderWarmup keeps, or it recompiles mid-fight.
+func test_effects() -> void:
+	const Warmup := preload("res://scripts/visual/ShaderWarmup.gd")
+	gs.unlock_all_for_lab()
+	var seen := 0
+	var bad := {}
+	for key in SCENES:
+		for sector in [1, 3]:
+			await open_stage(key, sector)
+			player.integrity = 100000
+			for f in 240:
+				if f % 30 == 0:
+					gs.active_rule = ["ricochet", "split", "afterimage"][(f / 30) % 3]
+					var kind: String = ["line", "crescent", "circle", "arch"][(f / 30) % 4]
+					player._spawn_construct({"type": kind, "dir": Vector2(1, 0), "cost": 0, "pts": PackedVector2Array([Vector2(-0.4, 0), Vector2(0, -0.2), Vector2(0.4, 0)])}, f % 60 == 0)
+				await physics_frame
+				if f % 5 == 0:
+					for mi in stage.find_children("*", "MeshInstance3D", true, false):
+						for m in [mi.material_override, mi.material_overlay]:
+							if m is StandardMaterial3D:
+								seen += 1
+								if not Warmup.covers(m):
+									bad[str(mi.get_parent().get_script().resource_path if mi.get_parent().get_script() else mi.get_path())] = true
+	gs.active_rule = "standard"
+	ok(seen > 100, "effects were on screen (%d samples)" % seen)
+	ok(bad.is_empty(), "effect materials missing from ShaderWarmup: %s" % [bad.keys()])
 
 func test_ghost() -> void:
 	Ghost.delete_slot(3)

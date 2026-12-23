@@ -6,7 +6,7 @@ extends Node
 
 const Prompts := preload("res://scripts/ui/ButtonPrompts.gd")
 const MAX_STROKES := 60
-const REDRAW_WINDOW := 1.5  # a new draw this soon after a cast suggests the cast read wrong
+const REDRAW_WINDOW := 1.5  # drawing a different shape this soon suggests the last one read wrong
 
 const FRAME_BUDGET_MS := 17.5  # 60 FPS plus timer jitter
 const PERF_WARMUP := 1.0       # skip scene load / shader compile
@@ -27,6 +27,7 @@ var _scene_t0 := 0.0
 var _draw_t0 := -1.0
 var _last_cast_t := -100.0
 var _last_cast_shape := ""
+var _last_cast_fresh := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -156,8 +157,6 @@ func _process(_d: float) -> void:
 	if drawing and _draw_t0 < 0.0:
 		_draw_t0 = _now()
 		session.draws += 1
-		if _now() - _last_cast_t < REDRAW_WINDOW:
-			session.likely_misreads += 1
 	elif not drawing and _draw_t0 >= 0.0:
 		session.draw_time_total += _now() - _draw_t0
 		if bool(_player.get("_draw_canceled")):
@@ -171,6 +170,9 @@ func _t() -> float:
 func _on_cast(shape: Dictionary, is_fresh: bool) -> void:
 	var kind := str(shape.get("type", "?"))
 	session.casts += 1
+	if is_fresh and _last_cast_fresh and kind != _last_cast_shape and _now() - _last_cast_t < REDRAW_WINDOW:
+		session.likely_misreads += 1
+	_last_cast_fresh = is_fresh
 	session.shapes[kind] = int(session.shapes.get(kind, 0)) + 1
 	if is_fresh:
 		session.fresh_casts += 1

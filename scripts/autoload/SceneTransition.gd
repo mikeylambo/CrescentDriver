@@ -4,6 +4,7 @@ extends Node
 
 signal input_device_changed(device_type: String)
 
+const ShaderWarmup := preload("res://scripts/visual/ShaderWarmup.gd")
 const TOON_SHADER := preload("res://scripts/visual/ToonShader.gdshader")
 
 var is_transitioning: bool = false
@@ -56,16 +57,9 @@ func _ready() -> void:
 
 	prewarm_shaders()
 
+## Hold effect shaders for the session (see ShaderWarmup; drawing them happens per camera).
 func prewarm_shaders() -> void:
-	if shaders_prewarmed:
-		return
-	# Pre-instantiate ToonShader & StandardMaterial3D once at boot to avoid first-cast WebGL 2 compile stutter
-	var mat := ShaderMaterial.new()
-	mat.shader = TOON_SHADER
-	mat.set_shader_parameter("albedo_color", Color.WHITE)
-	var std := StandardMaterial3D.new()
-	std.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	std.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ShaderWarmup.keep()
 	shaders_prewarmed = true
 
 func _input(event: InputEvent) -> void:
