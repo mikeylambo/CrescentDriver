@@ -306,6 +306,19 @@ func test_body() -> void:
 		ok(am.last_sfx_played == "rule_" + gs.active_rule and am.has_cue(am.last_sfx_played), "switching to %s sounds" % gs.active_rule)
 		heard[am._streams[am.last_sfx_played].data] = true
 	ok(heard.size() == 4, "the four rules sound different (%d)" % heard.size())
+	# Hybrid / Raw has its own pair, and stays quiet where Raw is locked in.
+	for i in 2:
+		await _press_pad(JOY_BUTTON_BACK)
+		await frames(2)
+		ok(am.last_sfx_played == "mode_" + gs.mode and am.has_cue(am.last_sfx_played), "switching to %s sounds" % gs.mode)
+	var difficulty: String = gs.difficulty
+	gs.set_difficulty("raw_master")
+	am.last_sfx_played = ""
+	await _press_pad(JOY_BUTTON_BACK)
+	await frames(2)
+	ok(am.last_sfx_played == "", "no mode sound when Raw is locked in")
+	gs.set_difficulty(difficulty)
+	gs.mode = "hybrid"
 	gs.reset_progress_for_new_game()
 	# Every fall costs exactly one Integrity pip.
 	player.reset_for_sector(Vector3(-3.0, 0.02, 0))

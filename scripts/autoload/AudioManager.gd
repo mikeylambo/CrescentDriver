@@ -9,7 +9,8 @@ const DUCK_DB := -4.0
 const DUCK_DURATION := 0.35
 
 const PITCH_DRIFT := {"victory": 0.0, "dawn": 0.0, "boss_phase": 0.0, "ui_confirm": 0.01, "ui_back": 0.01, "parry": 0.015,
-	"rule_standard": 0.0, "rule_ricochet": 0.0, "rule_afterimage": 0.0, "rule_split": 0.0}
+	"rule_standard": 0.0, "rule_ricochet": 0.0, "rule_afterimage": 0.0, "rule_split": 0.0,
+	"mode_hybrid": 0.0, "mode_raw": 0.0}
 ## Second note of each rule's switch sound (Hz), rising through a pentatonic scale.
 const RULE_NOTES := {"standard": 783.99, "ricochet": 880.0, "afterimage": 1046.5, "split": 1174.66}
 
@@ -134,6 +135,9 @@ func play_cast_reject() -> void:
 func play_rule_switch(rule: String) -> void:
 	play_sfx("rule_" + rule)
 
+func play_mode_switch(mode: String) -> void:
+	play_sfx("mode_" + mode)
+
 func play_draw_start() -> void:
 	play_sfx("draw_start", false)
 
@@ -181,6 +185,9 @@ func _build_sfx_bank() -> void:
 	# Rule switch: one shared tick, then a note of its own, so the active rule can be heard.
 	for rule in RULE_NOTES:
 		_streams["rule_" + rule] = _synth_arpeggio([587.33, RULE_NOTES[rule]], 0.045, 0.20)
+	# Hybrid / Raw: same voice, lower than the rules. Up for Hybrid, down for Raw.
+	_streams["mode_hybrid"] = _synth_arpeggio([392.0, 587.33], 0.055, 0.22)
+	_streams["mode_raw"] = _synth_arpeggio([392.0, 293.66], 0.055, 0.26)
 	_streams["ui_deny"] = _layered({"body": [200.0, 170.0], "dur": 0.10, "amp": 0.22, "noise": 0.05, "click": 0.0, "detune": 0.05})
 
 ## One-shot impact voice. Keys: body [f0, f1] pitch drop, dur, amp, noise (mix), noise_hp (hissy
