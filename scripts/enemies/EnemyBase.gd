@@ -17,7 +17,7 @@ signal attacked(dir: Vector2)
 @export var hit_radius: float = 0.35
 @export var shield_dir_x: float = 0.0
 @export var is_aerial: bool = false
-@export var contact_damage: int = 12
+@export var contact_damage: int = 10
 
 var hp: int = 80
 var knockback_vx: float = 0.0

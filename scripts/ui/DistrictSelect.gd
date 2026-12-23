@@ -5,7 +5,7 @@ const MenuKit := preload("res://scripts/ui/MenuKit.gd")
 const PX := "res://assets/textures/parallax/"
 ## Button -> [backdrop, sibling, portrait, accent, district name]
 const PREVIEW := {
-	"SunlineBtn": [PX + "sunline_backdrop.png", "KANON", "res://assets/ui/kanon_portrait.png", Color(0.0, 0.62, 1.0), "SUNLINE SKYWAY"],
+	"SunlineBtn": [PX + "sunline_title.jpg", "KANON", "res://assets/ui/kanon_portrait.png", Color(0.0, 0.62, 1.0), "SUNLINE SKYWAY"],
 	"PendulumBtn": [PX + "pendulum_backdrop.jpg", "ZIPPORA", "res://assets/ui/zippora_portrait.png", Color(1.0, 0.68, 0.1), "PENDULUM WORKS"],
 	"CanopyBtn": [PX + "canopy_backdrop.jpg", "HECTOR", "res://assets/ui/hector_portrait.png", Color(0.1, 0.86, 0.52), "CANOPY TERRACES"],
 	"KeystoneBtn": [PX + "keystone_backdrop.jpg", "TYRA", "res://assets/ui/tyra_portrait.png", Color(0.62, 0.38, 1.0), "KEYSTONE HEIGHTS"],

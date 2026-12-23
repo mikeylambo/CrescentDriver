@@ -11,7 +11,7 @@ func _init() -> void:
 	hp = 35
 	hit_radius = 0.24
 	is_aerial = true
-	contact_damage = 8
+	contact_damage = 10
 
 func _build_mesh() -> void:
 	# Dart: red arrowhead, pearl tail fins, amber spark.

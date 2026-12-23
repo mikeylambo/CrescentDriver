@@ -32,6 +32,7 @@ var carry_vx: float = 0.0
 var boost_dir: Vector2 = Vector2.RIGHT
 var coyote_timer: float = 0.0
 var jump_buffer_timer: float = 0.0
+var boost_buffer_timer: float = 0.0
 var drop_timer: float = 0.0
 var guard_held: bool = false
 ## Out of Integrity: no input and no more hits until reset_for_sector().
@@ -531,6 +532,7 @@ func reset_for_sector(spawn_pos: Vector3) -> void:
 	melee_contact_cooldown = 0.0
 	is_drawing = false
 	is_mouse_drawing = false
+	boost_buffer_timer = 0.0
 	_rt_engaged = false
 	_draw_canceled = false
 	stroke_points.clear()
@@ -605,8 +607,10 @@ func _physics_process(delta: float) -> void:
 	# v0.5 walk: raw stick X when |x| > 0.18 (no deadzone rescale), else keyboard.
 	var move_x: float = pad.lx if absf(pad.lx) > 0.18 else pad.kx
 
-	if boost_pressed:
-		start_boost(Vector2(dir_screen.x, -dir_screen.y), is_on_floor())
+	# A press just before the boost is ready still counts, aimed wherever the stick is when it fires.
+	boost_buffer_timer = cfg.boost_buffer if boost_pressed else maxf(0.0, boost_buffer_timer - delta)
+	if boost_buffer_timer > 0.0 and start_boost(Vector2(dir_screen.x, -dir_screen.y), is_on_floor()):
+		boost_buffer_timer = 0.0
 
 	if jump_pressed:
 		if dir_screen.y > 0.55:
@@ -940,13 +944,23 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 		bridge.setup(1.6, cfg.bridge_duration)
 		get_parent().add_child(bridge)
 		bridge.global_position = Vector3(global_position.x + facing * 1.15, global_position.y + 0.95, 0.0)
+		bridge.hit_enemy.connect(_on_construct_hit_enemy)
+		bridge.rise(CombatResolverScript.calc_attack_damage(float(cfg.bridge_damage), is_fresh, cfg), is_fresh, global_position.y)
 		_set_anim("Spell_Simple_Shoot")
 		return
 
 	var c := EnergyConstructScript.new()
-	var base_dmg := float(cfg.line_damage if stype == "line" else (cfg.ring_damage if stype == "circle" else cfg.crescent_damage))
-	if stype == "raw":
-		base_dmg = 18.0 + float(shape.get("cost", 15)) * 1.25
+	var returning: bool = stype == "crescent" and float(shape.get("turn", 0.0)) < 0.0
+	var base_dmg := float(cfg.line_damage)
+	match stype:
+		"crescent":
+			base_dmg = float(cfg.return_damage if returning else cfg.crescent_damage)
+		"circle":
+			base_dmg = float(cfg.ring_damage)
+			if shape.get("is_raw", false):   # a Raw ring's price follows its size, so its power does too
+				base_dmg *= clampf(float(shape.get("cost", cfg.ring_cost)) / float(cfg.ring_cost), 0.68, 1.35)
+		"raw":
+			base_dmg = cfg.raw_damage_base + float(shape.get("cost", 15)) * cfg.raw_damage_per_energy
 	var final_dmg: int = CombatResolverScript.calc_attack_damage(base_dmg, is_fresh, cfg)
 
 	if stype == "circle":
@@ -965,7 +979,7 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 		_set_anim("Power_Burst")
 		return
 
-	var d: Vector2 = shape.get("dir", Vector2(facing, 0.0)) if stype == "line" else Vector2(facing, 0.0)
+	var d: Vector2 = shape.get("dir", Vector2(facing, 0.0)) if stype in ["line", "raw"] else Vector2(facing, 0.0)
 	var accent := Color(0.68, 0.98, 1.0) if is_fresh else Color(0.39, 0.90, 0.96)
 	if use_afterimage:
 		accent = Color(1.0, 0.72, 0.22)
@@ -979,7 +993,7 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 		"speed": cfg.line_speed if stype == "line" else cfg.crescent_speed,
 		"damage": final_dmg,
 		"is_fresh": is_fresh,
-		"returning": stype == "crescent" and float(shape.get("turn", 0.0)) < 0.0,
+		"returning": returning,
 		"ricochet_bounces": ricochet,
 		"split_enabled": use_split,
 		"accent_color": accent,

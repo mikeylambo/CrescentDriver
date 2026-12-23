@@ -19,6 +19,11 @@ const RED := Color(1.0, 0.28, 0.32)
 
 var hud: Node = null
 
+const PANEL_AREA := Rect2(0, 0, 510, 136)
+const CARD_AREA := Rect2(0, 110, 380, 130)
+const VEIL_ALPHA := 0.3
+const SHARD_NEAR := 4.0
+
 var tex := {}
 var portrait: Texture2D = null
 var _font: Font = null
@@ -118,12 +123,32 @@ func _process(dt: float) -> void:
 			_hit_flash = 1.0
 		_last_hp = hp
 		_step_segments(_hp_segs, hp, dt)
+		for i in SEGMENTS:
+			_hp_segs[i]["part"] = clampf(hp * SEGMENTS - i, 0.0, 1.0)
+		var veil := VEIL_ALPHA if _covering() else 1.0
+		self_modulate.a = move_toward(self_modulate.a, veil, dt * 4.0)
 		_step_segments(_en_segs, _ratio(hud.get("energy_bar")), dt)
 		_step_rings(int(hud.get("air_boosts_shown")), dt)
 		_step_boss(dt)
 		_step_card(dt)
 		_step_status(dt)
 	queue_redraw()
+
+## True while the top-left panels sit over Crescent, or over a Prism Shard he is close to.
+func _covering() -> bool:
+	var p := _player() as Node3D
+	var cam := get_viewport().get_camera_3d()
+	if p == null or not p.is_inside_tree() or cam == null:
+		return false
+	var spots: Array[Vector3] = [p.global_position + Vector3(0, 0.5, 0)]
+	for s in get_tree().get_nodes_in_group("prism_shards"):
+		if s is Node3D and not s.get("collected") and s.global_position.distance_to(p.global_position) < SHARD_NEAR:
+			spots.append(s.global_position)
+	for at in spots:
+		var q := cam.unproject_position(at)
+		if PANEL_AREA.has_point(q) or CARD_AREA.has_point(q):
+			return true
+	return false
 
 func _step_segments(segs: Array, ratio: float, dt: float) -> void:
 	var lit := int(ceil(ratio * SEGMENTS - 0.001))
@@ -179,7 +204,7 @@ func notify_cast(shape: Dictionary, is_fresh: bool) -> void:
 	var kind := str(shape.get("type", "none"))
 	var title: String = "RAW" if raw else kind.replace("_", " ").to_upper()
 	if title == "ARCH":
-		title = "CRESCENT"
+		title = "BRIDGE"
 	if title == "" or title == "NONE":
 		title = "CAST"
 	# Show the player's own stroke when there is one (a quick-cast repeat has none: fall back to icons).
@@ -448,7 +473,14 @@ func _stat_row(o: Vector2, label: String, segs: Array, lit_key: String, pulse: b
 		if s.lit:
 			var grow: float = 1.0 + 0.45 * float(s.pop)
 			var sz: Vector2 = seg * grow
-			_tex(lit_key, Rect2(pos - (sz - seg) * 0.5, sz), pulse_mod.lerp(Color(2, 2, 2), float(s.pop) * 0.6))
+			var col := pulse_mod.lerp(Color(2, 2, 2), float(s.pop) * 0.6)
+			var part: float = s.get("part", 1.0)
+			if part < 1.0:   # a partly spent pip shows how much of it is left
+				var t: Texture2D = tex.get(lit_key)
+				if t != null:
+					draw_texture_rect_region(t, Rect2(pos, Vector2(seg.x * part, seg.y)), Rect2(Vector2.ZERO, t.get_size() * Vector2(part, 1.0)), col)
+			else:
+				_tex(lit_key, Rect2(pos - (sz - seg) * 0.5, sz), col)
 		elif s.brk > 0.0:
 			var drop: float = (1.0 - float(s.brk)) * 8.0
 			_tex(lit_key, Rect2(pos + Vector2(0, drop), seg), Color(3, 3, 3, float(s.brk)))

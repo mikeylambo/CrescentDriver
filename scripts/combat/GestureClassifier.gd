@@ -62,8 +62,24 @@ static func classify(
 	else:
 		g["type"] = "raw"
 		g["name"] = "Raw Geometry"
+		g["dir"] = _raw_aim(s, g["dir"])
 	g["is_raw"] = true
 	return g
+
+## A Raw shape flies toward the part of the pad it was drawn on: up-right on the pad, up-right in
+## the world. A stroke balanced around the centre flies along its own direction instead.
+static func _raw_aim(s: PackedVector2Array, along: Vector2) -> Vector2:
+	var sum := Vector2.ZERO
+	var length := 0.0
+	for i in range(1, s.size()):
+		var step := s[i].distance_to(s[i - 1])   # weigh by distance: a resting stick must not pull the aim
+		sum += (s[i] + s[i - 1]) * 0.5 * step
+		length += step
+	var middle := sum / maxf(0.001, length)
+	var aim := middle.normalized() if middle.length() > 0.2 else along
+	if absf(aim.y) < 0.17:   # within ~10 degrees of level: fly level
+		aim = Vector2(1.0 if aim.x >= 0.0 else -1.0, 0.0)
+	return aim
 
 ## Prototype analyzeStick().
 static func _analyze_stick(s: PackedVector2Array, assist: String, costs: Dictionary) -> Dictionary:

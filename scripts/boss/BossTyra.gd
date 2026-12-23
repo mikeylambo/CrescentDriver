@@ -23,7 +23,7 @@ func _init() -> void:
 	max_hp = 540
 	hp = 540
 	hit_radius = 0.55
-	contact_damage = 16
+	contact_damage = 20
 
 func _build_mesh() -> void:
 	var mat_violet := HeroRigScript.make_toon_mat(Color(0.48, 0.23, 1.0), Color(0.58, 0.30, 1.0), 1.6)
@@ -127,7 +127,7 @@ func _physics_process(delta: float) -> void:
 				spread = [-0.35, 0.0, 0.35]
 			for off in spread:
 				var a: float = base_ang + off
-				_fire_projectile(Vector2(cos(a), sin(a)), 2.9, 14, Color(0.62, 0.32, 1.0))
+				_fire_projectile(Vector2(cos(a), sin(a)), 2.9, 10, Color(0.62, 0.32, 1.0))
 			var base_int := 1.45 if phase == 2 else 2.0
 			_attack_timer = base_int * 0.8 if (phase == 2 and adaptation == "shorter_openings") else base_int
 

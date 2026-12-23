@@ -37,7 +37,7 @@ func setup(params: Dictionary) -> void:
 	if dir.length_squared() < 0.001:
 		dir = Vector2.RIGHT
 	var speed: float = float(params.get("speed", 4.3))
-	var keep_y: bool = shape_type == "line" or bool(params.get("preserve_dir_y", false))
+	var keep_y: bool = shape_type in ["line", "raw"] or bool(params.get("preserve_dir_y", false))
 	vel = Vector2(dir.x, -dir.y) * speed if keep_y else Vector2(dir.x * speed, 0.0)
 	if params.has("initial_hit_ids"):
 		_hit_ids = params.get("initial_hit_ids").duplicate()

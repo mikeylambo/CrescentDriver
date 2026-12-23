@@ -15,6 +15,7 @@ extends Resource
 @export var max_fall_speed: float = 60.0
 @export var coyote_time: float = 0.12
 @export var jump_buffer: float = 0.12
+@export var boost_buffer: float = 0.12
 @export var drop_through_time: float = 0.32
 
 @export_group("Boost")
@@ -48,8 +49,14 @@ extends Resource
 @export var raw_cost_min: int = 9
 @export var raw_cost_max: int = 60
 @export var line_damage: int = 38
-@export var crescent_damage: int = 32
-@export var ring_damage: int = 48
+@export var crescent_damage: int = 52
+## Reverse Crescent, per pass: it strikes on the way out and again on the way back.
+@export var return_damage: int = 34
+## Arc Bridge, dealt once to anything it rises through.
+@export var bridge_damage: int = 38
+@export var raw_damage_base: float = 18.0
+@export var raw_damage_per_energy: float = 1.6
+@export var ring_damage: int = 72
 @export var line_speed: float = 6.50
 @export var crescent_speed: float = 4.30
 @export var return_speed: float = 5.40

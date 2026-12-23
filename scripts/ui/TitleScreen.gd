@@ -41,7 +41,7 @@ func _ready() -> void:
 	focus_default()
 
 func _dress() -> void:
-	MenuKit.add_backdrop(self, "res://assets/textures/parallax/sunline_backdrop.png")
+	MenuKit.add_backdrop(self, "res://assets/textures/parallax/sunline_title.jpg")
 	var vbox := $Center/VBox as VBoxContainer
 	vbox.custom_minimum_size.x = 420
 	$Center/VBox/Title.visible = false
