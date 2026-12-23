@@ -72,3 +72,4 @@
 | 2026-12-23 | Tagline removed from the title screen | Playtester's request | UI |
 | 2026-12-23 | Holding the D-pad or left stick repeats menu movement (0.38 s, then 9 a second) | Playtester's request; Godot only repeats held keys | UI, Input |
 | 2026-12-23 | Switching rules plays a short two-note cue; the second note is different for each rule | Playtester's request; the active rule can be heard without looking at the HUD | Audio, Combat |
+| 2026-12-23 | Hybrid/Raw switch has its own two-note cue: rising for Hybrid, falling for Raw | Playtester's request, to match the rule switch cues | Audio, Combat |
