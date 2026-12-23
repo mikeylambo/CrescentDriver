@@ -1,5 +1,7 @@
 extends Node3D
 
+const GameOverScript := preload("res://scripts/ui/GameOverOverlay.gd")
+
 ## Generic 4-sector District controller for Districts 2–4 (Pendulum Works, Canopy Terraces, Keystone Heights).
 
 const ChaserScript = preload("res://scripts/enemies/EnemyChaser.gd")
@@ -317,6 +319,9 @@ func _announce_clear() -> void:
 func _on_player_defeated() -> void:
 	if sector_cleared and current_sector == 3:
 		return
+	GameOverScript.open(self, _retry, _run_metrics.mode != "story")
+
+func _retry() -> void:
 	if _run_metrics.mode != "story":
 		_run_metrics.reset(district_id, _run_metrics.mode)
 		load_sector(0)

@@ -1,5 +1,7 @@
 extends Node3D
 
+const GameOverScript := preload("res://scripts/ui/GameOverOverlay.gd")
+
 ## Manages the 4-sector Sunline Skyway vertical slice (Entry Skyway -> Mirror Overpass -> Sunrail Ascent -> Kanon's Deck).
 
 const ChaserScript = preload("res://scripts/enemies/EnemyChaser.gd")
@@ -212,6 +214,9 @@ func _announce_clear() -> void:
 func _on_player_defeated() -> void:
 	if sector_cleared and current_sector == 3:
 		return
+	GameOverScript.open(self, _retry, _run_metrics.mode != "story")
+
+func _retry() -> void:
 	if _run_metrics.mode != "story":
 		_run_metrics.reset("sunline", _run_metrics.mode)
 		load_sector(0)

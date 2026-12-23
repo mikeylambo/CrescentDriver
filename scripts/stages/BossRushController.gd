@@ -1,5 +1,7 @@
 extends Node3D
 
+const GameOverScript := preload("res://scripts/ui/GameOverOverlay.gd")
+
 ## Phase 6 — Boss Rush Mode.
 ## Back-to-back gauntlet of all 4 Sibling Bosses: Kanon -> Zippora -> Hector -> Tyra.
 ## Restores +40 Integrity and full Energy between rounds, tracks split time and Style Rank.
@@ -179,6 +181,9 @@ func _on_round_boss_defeated() -> void:
 func _on_player_defeated() -> void:
 	if rush_complete:
 		return
+	GameOverScript.open(self, _retry, true)
+
+func _retry() -> void:
 	_run_metrics.reset("boss_rush", "boss_rush")
 	start_round(0)
 

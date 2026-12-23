@@ -31,7 +31,7 @@ func run(t) -> void:
 		player.safe_ledge_pos = Vector3(-3.0, 0.5, 0.0)
 		player.integrity = 100
 		player.apply_pit_fall()
-		t.assert_eq(player.integrity, 85, "Pit-fall deals -15 Integrity (100 -> 85)")
+		t.assert_eq(player.integrity, 90, "A pit fall costs one Integrity pip (100 -> 90)")
 		t.assert_near(player.position.x, -3.0, 0.05, "Pit-fall teleports to safe_ledge_pos X")
 
 	# Sector 4 (Kanon's Deck) -> victory overlay opens on boss defeat

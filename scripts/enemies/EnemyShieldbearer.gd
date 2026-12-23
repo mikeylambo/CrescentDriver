@@ -3,12 +3,28 @@ const Art = preload("res://scripts/enemies/EnemyArt.gd")
 
 ## Shieldbearer: Physical Electric Blue front shield (contact-side checked).
 ## Solved by Reverse Crescent behind, Boost-flank, or Radial Burst.
+## Its body is solid: walking into it hurts and shoves you back out. Boosting passes through.
 
 func _init() -> void:
 	max_hp = 100
 	hp = 100
 	hit_radius = 0.38
 	shield_dir_x = -1.0
+	contact_damage = 10
+
+func _physics_process(delta: float) -> void:
+	stagger_timer = maxf(0.0, stagger_timer - delta)
+	var p := _find_player()
+	if p == null or stagger_timer > 0.0 or p.dash_timer > 0.0 or p.carry_timer > 0.0:
+		return
+	var d := Vector2(p.global_position.x - global_position.x, p.global_position.y + 0.46 - global_position.y)
+	if absf(d.x) > hit_radius + 0.08 or absf(d.y) > 0.75:
+		return
+	var outcome := str(p.receive_hit("melee", contact_damage, self).get("outcome", "damage"))
+	if outcome in ["parry", "iframe", "ring_absorb"]:
+		return
+	var side: float = signf(d.x) if d.x != 0.0 else -p.facing
+	p.apply_external_knockback(side * 4.2, 1.6 if outcome in ["damage", "guard_break"] else 0.0, 0.18)
 
 func _build_mesh() -> void:
 	# Squat mech: navy legs, pearl torso + head with cyan visor, glowing crescent shield.
