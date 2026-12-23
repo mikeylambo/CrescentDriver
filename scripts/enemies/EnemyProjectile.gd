@@ -5,12 +5,12 @@ extends Node3D
 const HighContrastScript = preload("res://scripts/visual/HighContrast.gd")
 
 var vel: Vector2 = Vector2.LEFT * 2.4
-var damage: int = 12
+var damage: int = 10
 var life: float = 4.5
 var is_reflected: bool = false
 var _mesh_inst: MeshInstance3D = null
 
-func setup(dir: Vector2, speed: float = 2.4, dmg: int = 12, color: Color = Color(1.0, 0.56, 0.50)) -> void:
+func setup(dir: Vector2, speed: float = 2.4, dmg: int = 10, color: Color = Color(1.0, 0.56, 0.50)) -> void:
 	add_to_group("transient_entities")
 	add_to_group("enemy_projectiles")
 	vel = dir.normalized() * speed

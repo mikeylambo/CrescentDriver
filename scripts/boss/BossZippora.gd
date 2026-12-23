@@ -21,7 +21,7 @@ func _init() -> void:
 	max_hp = 460
 	hp = 460
 	hit_radius = 0.48
-	contact_damage = 14
+	contact_damage = 10
 
 func _build_mesh() -> void:
 	var mat_gold := HeroRigScript.make_toon_mat(Color(1.0, 0.62, 0.0), Color(1.0, 0.68, 0.10), 1.4)
@@ -103,7 +103,7 @@ func _physics_process(delta: float) -> void:
 	for e in _pending_echoes:
 		e["t"] = float(e["t"]) - delta
 		if float(e["t"]) <= 0.0:
-			_fire_projectile(e["dir"], 3.2, 12, Color(1.0, 0.72, 0.15))
+			_fire_projectile(e["dir"], 3.2, 10, Color(1.0, 0.72, 0.15))
 		else:
 			keep.append(e)
 	_pending_echoes = keep
@@ -122,7 +122,7 @@ func _physics_process(delta: float) -> void:
 		_attack_timer -= delta
 		if _attack_timer <= 0.0:
 			var d := Vector2(p.global_position.x - global_position.x, (p.global_position.y + 0.46) - global_position.y).normalized()
-			_fire_projectile(d, 3.0, 12, Color(1.0, 0.62, 0.0))
+			_fire_projectile(d, 3.0, 10, Color(1.0, 0.62, 0.0))
 			var echo_delay := 1.15 if (phase == 2 and adaptation == "delayed_feint") else 0.75
 			_pending_echoes.append({"t": echo_delay, "dir": d})
 			_attack_timer = get_adapted_interval()

@@ -57,7 +57,7 @@ func _initialize() -> void:
 	gs.haptics_enabled = false
 	# Optional part names after "--" (spawns shards seals effects ghost body defeat) so parts can run side by side.
 	var only := OS.get_cmdline_user_args()
-	for part in ["spawns", "shards", "seals", "effects", "ghost", "body", "defeat"]:
+	for part in ["spawns", "shards", "seals", "effects", "ghost", "body", "defeat", "kit"]:
 		if only.is_empty() or part in only:
 			await call("test_" + part)
 	print("=== LIVE SUMMARY: %d passed, %d failed ===" % [_pass, _fail])
@@ -325,6 +325,123 @@ func test_body() -> void:
 	for i in 3:
 		player.apply_pit_fall()
 	ok(player.integrity == 70, "three falls cost three pips (%d)" % player.integrity)
+
+## Shape power, Raw aiming, boost timing, controller drop-out and the panels getting out of the way.
+func test_kit() -> void:
+	await open_stage("sunline", 0)
+	await _clear_enemies()
+	gs.set_difficulty("normal")
+	# Raw shapes fly where they are drawn, from real stick input.
+	gs.mode = "raw"
+	for aim in [Vector2(0.75, -0.75), Vector2(0.95, 0.0), Vector2(0, -0.95), Vector2(-0.75, -0.75)]:
+		player.reset_for_sector(Vector3(-3.0, 0.02, 0))
+		player.input_override = {}
+		await frames(20)
+		for i in 10:
+			var q: Vector2 = aim * (float(i) / 9.0)
+			player.input_override = {"rt": 1.0, "rx": q.x, "ry": q.y}
+			await physics_frame
+		player.input_override = {}
+		await frames(2)
+		var shot: Node = null
+		for n in get_nodes_in_group("transient_entities"):
+			if "shape_type" in n and n.shape_type == "raw":
+				shot = n
+		var want := Vector2(aim.x, -aim.y).normalized()
+		ok(shot != null and shot.vel.normalized().dot(want) > 0.98, "Raw stroke toward %s flies there (%s)" % [aim, shot.vel if shot != null else "no shot"])
+		if shot != null:
+			shot.queue_free()
+		await frames(2)
+	gs.mode = "hybrid"
+	# What each quick-cast takes off an enemy, and that the bridge is a weapon and a shelter.
+	var cfg = player.cfg
+	var want_dmg := {"line": cfg.line_damage, "crescent": cfg.crescent_damage, "circle": cfg.ring_damage, "arch": cfg.bridge_damage, "back": cfg.return_damage * 2}
+	for kind in want_dmg:
+		player.reset_for_sector(Vector3(-4.0, 0.02, 0))
+		player.input_override = {}
+		await frames(4)
+		var foe: Node3D = load("res://scripts/enemies/EnemyLancer.gd").new()
+		stage.add_child(foe)
+		foe._clock = 99.0
+		foe.max_hp = 500
+		foe.hp = 500
+		foe.global_position = Vector3(-2.75, 0.45, 0)
+		foe.home_pos = foe.global_position
+		player._spawn_construct({"type": "crescent" if kind == "back" else kind, "turn": -2.0 if kind == "back" else 2.0, "dir": Vector2.RIGHT, "cost": 16,
+			"pts": PackedVector2Array([Vector2(-0.2, -0.3), Vector2(0.1, 0), Vector2(-0.2, 0.3)])}, false)
+		await _shots_done()
+		ok(500 - foe.hp == int(want_dmg[kind]), "%s deals %d (got %d)" % [kind, want_dmg[kind], 500 - foe.hp])
+		foe.queue_free()
+		await frames(2)
+	await _shots_done()
+	for bridged in [false, true]:
+		for n in get_nodes_in_group("temporary_platforms"):
+			n.queue_free()
+		player.reset_for_sector(Vector3(-4.0, 0.02, 0))
+		await frames(3)
+		if bridged:
+			player._spawn_construct({"type": "arch"}, false)
+		var shot = load("res://scripts/enemies/EnemyProjectile.gd").new()
+		stage.add_child(shot)
+		shot.global_position = Vector3(-2.85, 1.9, 0)
+		shot.setup(Vector2(0, -1), 2.4)   # world down
+		await frames(40)
+		ok((not is_instance_valid(shot)) == bridged, "a bridge stops enemy shots (bridge %s)" % bridged)
+		if is_instance_valid(shot):
+			shot.queue_free()
+	# Boost pressed a touch early still comes out; pressed far too early it does not.
+	for early in [4, 14]:
+		player.reset_for_sector(Vector3(-5.0, 0.02, 0))
+		player.input_override = {}
+		await frames(4)
+		player.boost_cooldown = float(early) / 60.0
+		player.input_override = {"lx": 1.0, "rb": true}
+		await frames(1)
+		player.input_override = {"lx": 1.0}
+		var boosted := false
+		for i in 24:
+			await physics_frame
+			boosted = boosted or player.dash_timer > 0.0
+		ok(boosted == (early == 4), "boost pressed %d frames early: boosted %s" % [early, boosted])
+	# Panels fade while he is behind them.
+	player.input_override = {}
+	var panels: Control = stage.find_children("*", "Control", true, false).filter(func(n): return n.has_method("notify_cast") and "VEIL_ALPHA" in n)[0]
+	player.reset_for_sector(Vector3(-3.0, 0.02, 0))
+	await frames(40)
+	ok(panels.self_modulate.a > 0.95, "panels solid in the open (%.2f)" % panels.self_modulate.a)
+	var cam := root.get_camera_3d()
+	var corner := cam.project_position(Vector2(200, 70), cam.global_position.z)
+	player.set_physics_process(false)
+	player.global_position = Vector3(corner.x, corner.y - 0.5, 0)
+	for i in 20:
+		await process_frame
+	ok(panels.self_modulate.a < 0.95, "panels fade over Crescent (%.2f)" % panels.self_modulate.a)
+	player.set_physics_process(true)
+	player.reset_for_sector(Vector3(-3.0, 0.02, 0))
+	# Losing the controller in use pauses with a notice; another pad or keyboard play does not.
+	var pm: Node = stage.get_node("PauseMenu")
+	var st := root.get_node("SceneTransition")
+	player.input_override = null
+	await _press_pad(JOY_BUTTON_DPAD_RIGHT)
+	st.last_input_device = "keyboard"
+	Input.joy_connection_changed.emit(0, false)
+	ok(not paused, "keyboard play ignores a controller dropping out")
+	st.last_input_device = "playstation"
+	Input.joy_connection_changed.emit(3, false)
+	ok(not paused, "a different controller dropping out is ignored")
+	Input.joy_connection_changed.emit(0, false)
+	ok(paused and pm._pad_notice.visible and "DISCONNECTED" in pm._pad_notice.text, "losing the controller pauses with a notice")
+	Input.joy_connection_changed.emit(0, true)
+	ok(paused and "RECONNECTED" in pm._pad_notice.text, "reconnecting says so and stays paused")
+	pm.close_menu()
+	ok(not paused and not pm._pad_notice.visible, "resuming clears the notice")
+
+## Hit-stop stretches game time, so wait for the shots themselves, not a frame count.
+func _shots_done() -> void:
+	for i in 600:
+		await physics_frame
+		if Engine.time_scale >= 1.0 and not get_nodes_in_group("transient_entities").any(func(n): return "shape_type" in n):
+			return
 
 func _press_pad(button: int) -> void:
 	for down in [true, false]:

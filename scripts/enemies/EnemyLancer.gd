@@ -42,4 +42,4 @@ func _physics_process(delta: float) -> void:
 		var p := _find_player()
 		if p != null:
 			var d := Vector2(p.global_position.x - global_position.x, (p.global_position.y + 0.45) - global_position.y).normalized()
-			_fire_projectile(d, 2.6, 12, Color(1.0, 0.78, 0.35))
+			_fire_projectile(d, 2.6, 10, Color(1.0, 0.78, 0.35))

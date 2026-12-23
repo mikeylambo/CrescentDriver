@@ -41,13 +41,58 @@ const PS_NAMES := {0: "Cross", 1: "Circle", 2: "Square", 3: "Triangle", 4: "Shar
 const XB_NAMES := {0: "A", 1: "B", 2: "X", 3: "Y", 4: "View", 5: "Guide", 6: "Menu", 7: "LS", 8: "RS",
 	9: "LB", 10: "RB", 11: "D-Pad Up", 12: "D-Pad Down", 13: "D-Pad Left", 14: "D-Pad Right", 15: "Share"}
 
+var _pad_notice: Label = null
+var _pad_in_use := 0
+var _lost_pad := false
+
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
+	_build_pad_notice()
 	visible = false
+	Input.joy_connection_changed.connect(_on_joy_connection)
+
+func _build_pad_notice() -> void:
+	_pad_notice = Label.new()
+	_pad_notice.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_pad_notice.offset_top = 14.0
+	_pad_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pad_notice.add_theme_font_size_override("font_size", 24)
+	_pad_notice.add_theme_color_override("font_color", Color(1.0, 0.84, 0.34))
+	_pad_notice.add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.13))
+	_pad_notice.add_theme_constant_override("outline_size", 8)
+	_pad_notice.visible = false
+	add_child(_pad_notice)
+
+## The controller being played with dropped out: pause at once and say so.
+func _on_joy_connection(device: int, connected: bool) -> void:
+	if connected:
+		if _lost_pad:
+			_lost_pad = false
+			_pad_notice.text = "CONTROLLER RECONNECTED"
+		return
+	if device != _pad_in_use or PromptsScript.device() == "keyboard":
+		return
+	if not is_open:
+		if _pause_blocked():
+			return
+		open_menu()
+	_lost_pad = true
+	_pad_notice.text = "CONTROLLER DISCONNECTED  ·  reconnect it, or carry on with the keyboard"
+	_pad_notice.visible = true
+
+## A results or Game Over screen is already holding the game.
+func _pause_blocked() -> bool:
+	var parent := get_parent()
+	if parent == null:
+		return false
+	var vic := parent.get_node_or_null("VictoryOverlay") as CanvasLayer
+	return (vic != null and vic.visible) or parent.get_node_or_null("GameOver") != null
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.4):
+		_pad_in_use = event.device
 	# Pad rebinding grabs the next face/shoulder/d-pad press before the menu can act on it.
 	if not is_open or _pad_rebinding == "":
 		return
@@ -112,8 +157,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not is_open:
 			var parent := get_parent()
 			if parent != null:
-				var vic := parent.get_node_or_null("VictoryOverlay") as CanvasLayer
-				if (vic != null and vic.visible) or parent.get_node_or_null("GameOver") != null:
+				if _pause_blocked():
 					return
 				var p := parent.get_node_or_null("CrescentPlayer")
 				if is_esc and p != null and "is_drawing" in p and bool(p.is_drawing):
@@ -161,6 +205,8 @@ func close_menu() -> void:
 	if _remap_panel != null:
 		_remap_panel.visible = false
 	_rebinding_action = ""
+	_pad_notice.visible = false
+	_lost_pad = false
 	is_open = false
 	visible = false
 	if is_inside_tree():

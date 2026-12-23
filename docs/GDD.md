@@ -318,6 +318,9 @@ All physics run on a **60 Hz fixed timestep** (`_physics_process`), calibrated d
   - Hybrid: Line (`12`), Crescent / Reverse Crescent (`16`), Arc Bridge (`20`), Pulse Ring (`25`).
   - Raw: `clamp(round(8 + stroke_length * 5), 9, 60)`.
   - Sustained Guard block: `8` (only if no Pulse Ring shield is active).
+  - Base damage: Line `38`, Crescent `52`, Reverse Crescent `34` per pass (out and back), Pulse Ring `72`, Arc Bridge `38` to whatever it rises through (and it stops enemy shots while it stands), Raw `18 + 1.6 × energy` (Raw rings scale the `72` with their size).
+  - Raw shapes fly toward the part of the pad they were drawn on; Hybrid Lines follow the final stick direction.
+  - Incoming damage comes in whole Integrity pips on Standard: `10` per hit, `20` for Kanon's and Tyra's body attacks. Difficulty scales it, and the bar shows partly spent pips.
   - Standard 8-Way Boost: `0` (always free).
 - **Purpose:** Forces intentional pacing between economical quick-casts, defensive Pulse Rings, and massive high-energy Raw strokes—rewarding `LT` Parries with immediate creative fuel.
 

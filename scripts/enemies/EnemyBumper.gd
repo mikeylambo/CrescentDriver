@@ -13,7 +13,7 @@ func _init() -> void:
 	max_hp = 110
 	hp = 110
 	hit_radius = 0.40
-	contact_damage = 14
+	contact_damage = 10
 
 func _build_mesh() -> void:
 	# Puck: pearl body, navy rim, red bumper eye; gold shock ring pulses.

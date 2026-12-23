@@ -54,7 +54,7 @@ func _init() -> void:
 	hp = 480
 	hit_radius = 0.55
 	shield_dir_x = -1.0
-	contact_damage = 16
+	contact_damage = 20
 
 func _build_mesh() -> void:
 	_visual_root = Node3D.new()
@@ -268,7 +268,7 @@ func _fire_volley() -> void:
 	var p_spd := 3.1 if phase == 2 else 2.5
 	for a in angles:
 		var ang := _aim_ang + a
-		_fire_projectile(Vector2(cos(ang), sin(ang)), p_spd, 14, Color(0.0, 0.68, 1.0))
+		_fire_projectile(Vector2(cos(ang), sin(ang)), p_spd, 10, Color(0.0, 0.68, 1.0))
 	_volley_timer = 1.35 if phase == 2 else 2.10
 	_volleys_since_dive += 1
 	if phase == 1:

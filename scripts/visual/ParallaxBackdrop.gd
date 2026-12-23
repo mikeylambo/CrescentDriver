@@ -97,7 +97,8 @@ func _add_layer(d: Dictionary) -> MeshInstance3D:
 			m.set_shader_parameter("use_texture", true)
 			tex_size = Vector2(t.get_width(), t.get_height())
 	var fit := str(d.get("fit", ""))
-	m.set_shader_parameter("mirror_x", fit == "fill")
+	m.set_shader_parameter("mirror_x", fit != "")
+	m.set_shader_parameter("edge_skip", 0.06 if fit == "tile" else 0.0)
 	if fit != "":
 		qm.size = Vector2.ONE   # sized via node scale from the live camera (see _layout)
 	mi.material_override = m

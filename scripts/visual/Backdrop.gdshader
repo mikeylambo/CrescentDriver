@@ -14,6 +14,9 @@ uniform vec2 uv_scale = vec2(1.0);
 uniform vec2 uv_offset = vec2(0.0);
 // Sky paintings do not tile: mirror every other repeat so the drift never shows a hard edge.
 uniform bool mirror_x = false;
+// Skylines are cross-faded into themselves at the tile edges, which shows as a smudge. Skip that
+// strip on both sides; mirroring then meets clean art with clean art.
+uniform float edge_skip = 0.0;
 uniform float calm : hint_range(0.0, 1.0) = 1.0;
 uniform float layer_calm = 1.0;
 uniform float calm_desat = 0.45;
@@ -55,7 +58,8 @@ void fragment() {
 	} else {
 		// Textures repeat sideways only. Keep clear of the top/bottom rows, or filtering wraps the
 		// opaque bottom row onto the transparent top as a thin line across the sky.
-		vec2 suv = vec2(mirror_x ? 1.0 - abs(mod(uv.x, 2.0) - 1.0) : uv.x, clamp(uv.y, 0.006, 0.994));
+		float mx = 1.0 - abs(mod(uv.x / (1.0 - 2.0 * edge_skip), 2.0) - 1.0);
+		vec2 suv = vec2(mirror_x ? mix(edge_skip, 1.0 - edge_skip, mx) : uv.x, clamp(uv.y, 0.006, 0.994));
 		c = use_texture ? texture(albedo_texture, suv) : vec4(1.0);
 	}
 	c *= tint;
