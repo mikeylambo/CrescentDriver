@@ -590,11 +590,11 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("rule_next"):
 			var gs := _get_gs()
 			if gs:
-				gs.cycle_rule(1)
+				_switch_rule(gs, 1)
 		elif Input.is_action_just_pressed("rule_prev"):
 			var gs := _get_gs()
 			if gs:
-				gs.cycle_rule(-1)
+				_switch_rule(gs, -1)
 
 	_process_pending_echoes(delta)
 	_handle_draw_input(delta, pad, cancel_pressed)
@@ -766,6 +766,12 @@ func _handle_draw_input(delta: float, pad: Dictionary = {}, cancel_pressed: bool
 		_smoothed_valid = false
 		stroke_points.clear()
 		_update_draw_preview()
+
+func _switch_rule(gs: Node, dir: int) -> void:
+	var before: String = gs.active_rule
+	var am := _get_audio()
+	if gs.cycle_rule(dir) != before and am != null and am.has_method("play_rule_switch"):
+		am.play_rule_switch(gs.active_rule)
 
 func _update_draw_preview() -> void:
 	var preview := get_node_or_null("DrawPreview") as MeshInstance3D
