@@ -190,7 +190,10 @@ func _on_cast(shape: Dictionary, is_fresh: bool) -> void:
 		session.first_cast_s = _t()
 	_last_cast_t = _now()
 	_last_cast_shape = kind
-	_add_stroke(shape, "cast:" + kind)
+	if not is_fresh:   # a repeat was not drawn: note it without copying the stroke again
+		shape = shape.duplicate()
+		shape.erase("drawn")
+	_add_stroke(shape, ("cast:" if is_fresh else "repeat:") + kind)
 
 func _on_rejected(reason: String) -> void:
 	session.rejected[reason] = int(session.rejected.get(reason, 0)) + 1
@@ -200,13 +203,17 @@ func _on_rejected(reason: String) -> void:
 func _add_stroke(shape: Dictionary, outcome: String) -> void:
 	if session.strokes.size() >= MAX_STROKES:
 		return
-	var pts: PackedVector2Array = shape.get("pts", PackedVector2Array())
+	var pts: PackedVector2Array = shape.get("drawn", PackedVector2Array())
 	var out := []
 	var step := maxi(1, pts.size() / 24)
 	for i in range(0, pts.size(), step):
 		out.append([snappedf(pts[i].x, 0.01), snappedf(pts[i].y, 0.01)])
+	if not pts.is_empty() and (pts.size() - 1) % step != 0:   # always keep where it ended
+		out.append([snappedf(pts[-1].x, 0.01), snappedf(pts[-1].y, 0.01)])
+	var d: Vector2 = shape.get("dir", Vector2.RIGHT)
 	session.strokes.append({"t": _t(), "outcome": outcome, "turn": snappedf(float(shape.get("turn", 0.0)), 0.01),
-		"length": snappedf(float(shape.get("length", 0.0)), 0.01), "pts": out})
+		"length": snappedf(float(shape.get("length", 0.0)), 0.01), "pts": out,
+		"aim": roundi(rad_to_deg(atan2(-d.y, d.x)))})   # degrees, 0 right, 90 up
 
 static func summary(s: Dictionary) -> String:
 	return "\n".join([

@@ -43,6 +43,8 @@ var guard_elapsed: float = 9.0
 var ring_shield_timer: float = 0.0
 var regen_lock_timer: float = 0.0
 var hurt_timer: float = 0.0
+var flinch_timer: float = 0.0   # hit animation: no boosting or casting until it ends
+var _mouse_release_waiting := false
 var melee_contact_cooldown: float = 0.0
 
 var is_drawing: bool = false
@@ -235,6 +237,7 @@ func update_mouse_draw(norm_pt: Vector2) -> void:
 
 func end_mouse_draw(mode_override: String = "") -> Dictionary:
 	is_mouse_drawing = false
+	_mouse_release_waiting = false
 	var gs := _get_gs()
 	var mode: String = mode_override if mode_override != "" else (gs.mode if gs else "hybrid")
 	var res: Dictionary
@@ -256,6 +259,7 @@ static func _stroke_length(pts: PackedVector2Array) -> float:
 func cancel_active_draw() -> void:
 	is_drawing = false
 	is_mouse_drawing = false
+	_mouse_release_waiting = false
 	_draw_canceled = true
 	stroke_points.clear()
 	_update_draw_preview()
@@ -272,9 +276,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				_mouse_anchor = event.position
-				begin_mouse_draw(Vector2.ZERO)
+				if flinch_timer <= 0.0:
+					begin_mouse_draw(Vector2.ZERO)
 			elif is_mouse_drawing:
-				end_mouse_draw()
+				if flinch_timer > 0.0:
+					_mouse_release_waiting = true
+				else:
+					end_mouse_draw()
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and is_drawing:
 			cancel_active_draw()
 	elif event is InputEventMouseMotion and is_mouse_drawing:
@@ -282,7 +290,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		update_mouse_draw(rel)
 
 func start_boost(input_dir: Vector2, on_ground: bool) -> bool:
-	if boost_cooldown > 0.0 or dash_timer > 0.0:
+	if boost_cooldown > 0.0 or dash_timer > 0.0 or flinch_timer > 0.0:
 		return false
 	# Raising the guard means standing firm. Only the Pulse Ring lets him boost shielded.
 	if guard_held and ring_shield_timer <= 0.0:
@@ -345,6 +353,9 @@ func try_cast_stroke(points: PackedVector2Array, mode: String, is_fresh: bool, i
 	var gs := _get_gs()
 	var assist_lvl: String = gs.assist if gs else "high"
 	var shape: Dictionary = GestureClassifierScript.classify(points, mode, assist_lvl, is_stick, cfg)
+	shape["drawn"] = points.duplicate()   # the stroke as the hand made it, for the playtest report
+	if shape.get("dir") == Vector2.ZERO:   # a balanced Raw shape has no side of its own
+		shape["dir"] = Vector2(facing, 0.0)
 	is_drawing = false
 	stroke_points.clear()
 	_update_draw_preview()
@@ -469,6 +480,11 @@ func apply_damage(amount: int) -> void:
 	var dmg_mult: float = gs.get_damage_taken_mult() if gs != null and gs.has_method("get_damage_taken_mult") else 1.0
 	var scaled_dmg: int = maxi(1, int(round(float(amount) * dmg_mult)))
 	hurt_timer = cfg.hurt_invuln
+	flinch_timer = cfg.flinch_time
+	if dash_timer > 0.0:   # a hit knocks him out of his boost
+		dash_timer = 0.0
+		carry_timer = 0.0
+		velocity.x = 0.0
 	integrity = clampi(integrity - scaled_dmg, 0, 100)
 	integrity_changed.emit(integrity)
 	var am_h := _get_audio()
@@ -529,6 +545,8 @@ func reset_for_sector(spawn_pos: Vector3) -> void:
 	carry_timer = 0.0
 	ring_shield_timer = 0.0
 	hurt_timer = 0.0
+	flinch_timer = 0.0
+	_mouse_release_waiting = false
 	melee_contact_cooldown = 0.0
 	is_drawing = false
 	is_mouse_drawing = false
@@ -547,6 +565,7 @@ func _physics_process(delta: float) -> void:
 	ring_shield_timer = maxf(0.0, ring_shield_timer - delta)
 	regen_lock_timer = maxf(0.0, regen_lock_timer - delta)
 	hurt_timer = maxf(0.0, hurt_timer - delta)
+	flinch_timer = maxf(0.0, flinch_timer - delta)
 	melee_contact_cooldown = maxf(0.0, melee_contact_cooldown - delta)
 	drop_timer = maxf(0.0, drop_timer - delta)
 
@@ -709,7 +728,12 @@ func _add_stick_point(q: Vector2) -> void:
 ## restarts whenever the stick recentres, a centre point when the stick returns to neutral,
 ## any recorded sample casts on release, and an empty short tap quick-casts.
 func _handle_draw_input(delta: float, pad: Dictionary = {}, cancel_pressed: bool = false) -> void:
+	# While he flinches the ink is kept but nothing fires. Letting go early casts as he recovers.
+	if flinch_timer > 0.0 and not cancel_pressed:
+		return
 	if is_mouse_drawing:
+		if _mouse_release_waiting:
+			end_mouse_draw()
 		return
 	if pad.is_empty():
 		pad = _read_pad()
@@ -837,6 +861,7 @@ func _update_draw_preview() -> void:
 	var pts := _preview_points()
 	preview.mesh = _ink_ribbon(pts, 0.075 if ready_fresh else 0.058, 0.115, 0.14)
 	core.mesh = _ink_ribbon(pts, 0.026, 0.055, 0.16)
+	_update_aim_arrow(preview, shape_info if stype == "raw" else {}, ribbon_col)
 
 	if shape_lbl != null:
 		if ready_fresh:
@@ -846,6 +871,34 @@ func _update_draw_preview() -> void:
 			shape_lbl.visible = true
 		else:
 			shape_lbl.visible = false
+
+## Raw only: a small arrow ahead of the ink showing where the shape will fly.
+func _update_aim_arrow(preview: MeshInstance3D, shape: Dictionary, col: Color) -> void:
+	var arrow := preview.get_node_or_null("Aim") as MeshInstance3D
+	if arrow == null:
+		if shape.is_empty():
+			return
+		arrow = MeshInstance3D.new()
+		arrow.name = "Aim"
+		arrow.material_override = _ink_material()
+		var im := ImmediateMesh.new()
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		for v in [Vector2(0.20, 0), Vector2(-0.10, 0.15), Vector2(-0.03, 0), Vector2(0.20, 0), Vector2(-0.03, 0), Vector2(-0.10, -0.15)]:
+			im.surface_add_vertex(Vector3(v.x, v.y, 0))
+		im.surface_end()
+		arrow.mesh = im
+		preview.add_child(arrow)
+	arrow.visible = not shape.is_empty()
+	if not arrow.visible:
+		return
+	var d: Vector2 = shape["dir"]
+	if d == Vector2.ZERO:
+		d = Vector2(facing, 0.0)
+	var out := Vector2(d.x, -d.y)
+	arrow.position = Vector3(facing * 0.80 + out.x * 0.90, 0.70 + out.y * 0.90, 0.2)   # just past the ink
+	arrow.rotation.z = out.angle()
+	(arrow.material_override as StandardMaterial3D).albedo_color = col.lightened(0.45)
+	(arrow.material_override as StandardMaterial3D).emission = col.lightened(0.45)
 
 ## Both sides visible: a ribbon's facing flips with the stroke direction.
 func _ink_material() -> StandardMaterial3D:
@@ -990,7 +1043,7 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 		"type": stype,
 		"pts": shape.get("pts", PackedVector2Array()),
 		"dir": d,
-		"speed": cfg.line_speed if stype == "line" else cfg.crescent_speed,
+		"speed": cfg.line_speed if stype == "line" or shape.get("straight", false) else cfg.crescent_speed,
 		"damage": final_dmg,
 		"is_fresh": is_fresh,
 		"returning": returning,

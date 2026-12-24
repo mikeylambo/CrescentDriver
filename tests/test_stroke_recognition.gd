@@ -28,6 +28,26 @@ func run(t) -> void:
 				ok += 1
 		var rate := float(ok) / n
 		t.assert_true(rate >= MIN_RATE[shape], "stroke recognition: %s %.0f%% (min %.0f%%)" % [shape, rate * 100.0, MIN_RATE[shape] * 100.0])
+	# Thumb lets go before the trigger: the stick springs back past centre. Aim must not flip.
+	var aimed := [Vector2.ZERO]
+	p.cast_executed.connect(func(shape, _f): aimed[0] = shape.get("dir"))
+	var old_mode = gs.mode if gs != null else "hybrid"
+	for mode in ["hybrid", "raw"]:
+		if gs != null:
+			gs.mode = mode
+		var right := 0
+		for i in 64:
+			var d := Vector2.from_angle(TAU * (i % 8) / 8.0)
+			p.energy = 100.0
+			aimed[0] = Vector2.ZERO
+			var path := [0.4, 0.8, 1.0, 1.0, 0.45, -0.1, -0.3 - 0.05 * (i / 8), -0.3]
+			for k in path:
+				p._handle_draw_input(1.0 / 60.0, {"rt": 1.0, "rx": d.x * k, "ry": d.y * k})
+			p._handle_draw_input(1.0 / 60.0, {"rt": 0.0})
+			if aimed[0].dot(d) > 0.96:
+				right += 1
+		t.assert_eq(right, 64, "%s flicks survive the stick springing back" % mode)
 	if gs != null:
+		gs.mode = old_mode
 		gs.assist = old_assist
 	p.queue_free()

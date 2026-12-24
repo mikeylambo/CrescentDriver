@@ -25,6 +25,7 @@ parry_energy_gain = 15.0
 guard_block_cost = 8.0
 ring_shield_duration = 1.7
 guard_regen_lock = 0.5
+flinch_time = 0.45
 hurt_invuln = 0.75
 max_energy = 100.0
 regen_rate = 18.0
