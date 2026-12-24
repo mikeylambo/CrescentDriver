@@ -43,8 +43,9 @@ var guard_elapsed: float = 9.0
 var ring_shield_timer: float = 0.0
 var regen_lock_timer: float = 0.0
 var hurt_timer: float = 0.0
-var flinch_timer: float = 0.0   # hit animation: no boosting or casting until it ends
+var flinch_timer: float = 0.0   # hit animation: no boosting, casting or guarding until it ends
 var _mouse_release_waiting := false
+var _guard_through_hit := false
 var melee_contact_cooldown: float = 0.0
 
 var is_drawing: bool = false
@@ -481,6 +482,7 @@ func apply_damage(amount: int) -> void:
 	var scaled_dmg: int = maxi(1, int(round(float(amount) * dmg_mult)))
 	hurt_timer = cfg.hurt_invuln
 	flinch_timer = cfg.flinch_time
+	guard_held = false
 	if dash_timer > 0.0:   # a hit knocks him out of his boost
 		dash_timer = 0.0
 		carry_timer = 0.0
@@ -585,12 +587,17 @@ func _physics_process(delta: float) -> void:
 
 	var was_guard := guard_held
 	# A guard pressed mid-boost comes up when the boost ends, unless the Pulse Ring is active.
-	guard_held = bool(pad.guard) and (dash_timer <= 0.0 or ring_shield_timer > 0.0)
+	guard_held = bool(pad.guard) and flinch_timer <= 0.0 and (dash_timer <= 0.0 or ring_shield_timer > 0.0)
+	if flinch_timer > 0.0:
+		_guard_through_hit = bool(pad.guard)
+	elif not pad.guard:
+		_guard_through_hit = false
 	var shield_vis := get_node_or_null("ShieldVisual")
 	if shield_vis != null:
 		shield_vis.visible = ring_shield_timer > 0.0 or guard_held
 	if guard_held and not was_guard:
-		guard_elapsed = 0.0
+		# Holding the button through a hit raises a plain guard after it, never a free parry.
+		guard_elapsed = cfg.parry_window if _guard_through_hit else 0.0
 	elif guard_held:
 		guard_elapsed += delta
 	else:

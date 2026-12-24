@@ -409,7 +409,7 @@ func test_kit() -> void:
 	# No boosting or casting through the hit animation; a stroke let go meanwhile fires as he recovers.
 	var casts := [0]
 	player.cast_executed.connect(func(_s, _f): casts[0] += 1)
-	for act in [{"lx": 1.0, "rb": true}, {"rt": 1.0}]:
+	for act in [{"lx": 1.0, "rb": true}, {"rt": 1.0}, {"lt": true}]:
 		player.reset_for_sector(Vector3(-5.0, 0.02, 0))
 		player.input_override = {}
 		await frames(4)
@@ -419,13 +419,13 @@ func test_kit() -> void:
 		for i in 24:   # tapping every other frame
 			player.input_override = act if i % 2 == 0 else {}
 			await physics_frame
-			acted = acted or player.dash_timer > 0.0 or player.is_drawing or casts[0] > 0
+			acted = acted or player.guard_held or player.dash_timer > 0.0 or player.is_drawing or casts[0] > 0
 		ok(not acted, "nothing fires during the hit animation: %s" % act)
 		player.input_override = {}
 		await _recovered()
 		player.input_override = act
 		await frames(2)
-		ok(player.dash_timer > 0.0 or player.is_drawing, "he can act again right after it: %s" % act)
+		ok(player.guard_held or player.dash_timer > 0.0 or player.is_drawing, "he can act again right after it: %s" % act)
 		player.input_override = {}
 		await frames(30)
 	player.reset_for_sector(Vector3(-5.0, 0.02, 0))
@@ -445,11 +445,32 @@ func test_kit() -> void:
 	player.apply_damage(10)
 	await frames(1)
 	ok(player.dash_timer <= 0.0, "a hit knocks him out of a boost")
+	# A guard that was up drops with the hit; held through, it returns as a block, not a parry.
+	player.reset_for_sector(Vector3(-5.0, 0.02, 0))
+	player.input_override = {"lt": true}
+	await frames(4)
+	ok(player.guard_held, "guard is up")
+	player.apply_damage(10)
+	ok(not player.guard_held, "a hit that lands drops the guard")
+	await _recovered()
+	ok(player.guard_held and player.guard_elapsed >= player.cfg.parry_window, "held through a hit: blocks again, no free parry")
 	# Panels fade while he is behind them.
 	player.input_override = {}
 	var panels: Control = stage.find_children("*", "Control", true, false).filter(func(n): return n.has_method("notify_cast") and "VEIL_ALPHA" in n)[0]
 	player.reset_for_sector(Vector3(-3.0, 0.02, 0))
 	await frames(40)
+	# The card keeps the last cast shape on show, through a cancelled stroke and low energy.
+	player.quick_cast()
+	await frames(200)
+	ok(panels._card_state == "last" and panels._last_cast().size() > 1, "the last cast stays on the card (%s)" % panels._card_title)
+	player.input_override = {"rt": 1.0, "rx": -0.9}
+	await frames(6)
+	player.input_override = {"rt": 1.0, "b": true}
+	await frames(3)
+	player.input_override = {}
+	player.energy = 2.0
+	await frames(6)
+	ok(panels._card_state == "last" and panels._last_cast() == player.last_cast_shape["pts"], "a cancelled stroke does not replace it")
 	ok(panels.self_modulate.a > 0.95, "panels solid in the open (%.2f)" % panels.self_modulate.a)
 	var cam := root.get_camera_3d()
 	var corner := cam.project_position(Vector2(200, 70), cam.global_position.z)

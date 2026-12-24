@@ -319,7 +319,7 @@ All physics run on a **60 Hz fixed timestep** (`_physics_process`), calibrated d
   - Raw: `clamp(round(8 + stroke_length * 5), 9, 60)`.
   - Sustained Guard block: `8` (only if no Pulse Ring shield is active).
   - Base damage: Line `38`, Crescent `52`, Reverse Crescent `34` per pass (out and back), Pulse Ring `72`, Arc Bridge `38` to whatever it rises through (and it stops enemy shots while it stands), Raw `18 + 1.6 × energy` (Raw rings scale the `72` with their size).
-  - Being hit costs him the hit animation (`0.45s`): no boosting or casting until it ends. A stroke in progress is kept, and one let go meanwhile fires as he recovers.
+  - Being hit costs him the hit animation (`0.45s`): no boosting, casting or guarding until it ends. A stroke in progress is kept, and one let go meanwhile fires as he recovers.
   - Raw shapes fly toward the part of the pad they were drawn on, shown by an arrow while drawing; shapes balanced around the centre fly the way he faces; Hybrid Lines follow the final stick direction.
   - Incoming damage comes in whole Integrity pips on Standard: `10` per hit, `20` for Kanon's and Tyra's body attacks. Difficulty scales it, and the bar shows partly spent pips.
   - Standard 8-Way Boost: `0` (always free).
