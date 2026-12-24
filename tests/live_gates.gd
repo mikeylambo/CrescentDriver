@@ -341,6 +341,9 @@ func test_kit() -> void:
 			var q: Vector2 = aim * (float(i) / 9.0)
 			player.input_override = {"rt": 1.0, "rx": q.x, "ry": q.y}
 			await physics_frame
+		for back in [0.4, -0.5, -0.7, -0.4]:   # thumb lets go first: the stick springs back past centre
+			player.input_override = {"rt": 1.0, "rx": aim.x * back, "ry": aim.y * back}
+			await physics_frame
 		player.input_override = {}
 		await frames(2)
 		var shot: Node = null
@@ -403,6 +406,45 @@ func test_kit() -> void:
 			await physics_frame
 			boosted = boosted or player.dash_timer > 0.0
 		ok(boosted == (early == 4), "boost pressed %d frames early: boosted %s" % [early, boosted])
+	# No boosting or casting through the hit animation; a stroke let go meanwhile fires as he recovers.
+	var casts := [0]
+	player.cast_executed.connect(func(_s, _f): casts[0] += 1)
+	for act in [{"lx": 1.0, "rb": true}, {"rt": 1.0}]:
+		player.reset_for_sector(Vector3(-5.0, 0.02, 0))
+		player.input_override = {}
+		await frames(4)
+		casts[0] = 0
+		player.apply_damage(10)
+		var acted := false
+		for i in 24:   # tapping every other frame
+			player.input_override = act if i % 2 == 0 else {}
+			await physics_frame
+			acted = acted or player.dash_timer > 0.0 or player.is_drawing or casts[0] > 0
+		ok(not acted, "nothing fires during the hit animation: %s" % act)
+		player.input_override = {}
+		await _recovered()
+		player.input_override = act
+		await frames(2)
+		ok(player.dash_timer > 0.0 or player.is_drawing, "he can act again right after it: %s" % act)
+		player.input_override = {}
+		await frames(30)
+	player.reset_for_sector(Vector3(-5.0, 0.02, 0))
+	for i in 8:
+		player.input_override = {"rt": 1.0, "rx": 0.9}
+		await physics_frame
+	casts[0] = 0
+	player.apply_damage(10)
+	player.input_override = {}
+	await frames(20)
+	ok(casts[0] == 0 and player.flinch_timer > 0.0, "a stroke let go while hurt waits")
+	await _recovered()
+	ok(casts[0] == 1, "and fires once he recovers (%d)" % casts[0])
+	player.reset_for_sector(Vector3(-5.0, 0.02, 0))
+	player.input_override = {"lx": 1.0, "rb": true}
+	await frames(3)
+	player.apply_damage(10)
+	await frames(1)
+	ok(player.dash_timer <= 0.0, "a hit knocks him out of a boost")
 	# Panels fade while he is behind them.
 	player.input_override = {}
 	var panels: Control = stage.find_children("*", "Control", true, false).filter(func(n): return n.has_method("notify_cast") and "VEIL_ALPHA" in n)[0]
@@ -442,6 +484,13 @@ func _shots_done() -> void:
 		await physics_frame
 		if Engine.time_scale >= 1.0 and not get_nodes_in_group("transient_entities").any(func(n): return "shape_type" in n):
 			return
+
+func _recovered() -> void:
+	for i in 300:
+		await physics_frame
+		if player.flinch_timer <= 0.0:
+			break
+	await frames(2)
 
 func _press_pad(button: int) -> void:
 	for down in [true, false]:

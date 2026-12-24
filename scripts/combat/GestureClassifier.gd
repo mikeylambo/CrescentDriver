@@ -38,6 +38,8 @@ static func classify(
 	if points.is_empty():
 		return _none("Ready", mode)
 
+	if is_stick:
+		points = _strip_snapback(points)
 	if mode != "raw":
 		if is_stick:
 			return _analyze_stick(points, assist, costs)
@@ -60,15 +62,38 @@ static func classify(
 		g["name"] = "Raw Arc Bridge"
 		g["cost"] = costs.arch
 	else:
+		g["straight"] = g.get("type") == "line"   # flies as fast as a Hybrid line
 		g["type"] = "raw"
 		g["name"] = "Raw Geometry"
-		g["dir"] = _raw_aim(s, g["dir"])
+		g["dir"] = _raw_aim(s, g["dir"], g["straight"])
 	g["is_raw"] = true
 	return g
 
+## Letting go of the stick a moment before the trigger springs it back through the centre, and often
+## past it. That is not drawing: drop a quick tail after the last point near the rim.
+static func _strip_snapback(s: PackedVector2Array) -> PackedVector2Array:
+	const QUICK := 5   # samples; anything slower was drawn on purpose
+	var rim := 0.0
+	for q in s:
+		rim = maxf(rim, q.length())
+	var last := s.size() - 1
+	while last > 0 and s[last].length() < rim * 0.6:
+		last -= 1
+	var out := s
+	if s.size() - 1 - last <= QUICK:
+		out = s.slice(0, last + 1)
+	# A flick can be caught already at the rim: give the stroke back its start at the centre.
+	if out[0].length() > 0.3:
+		for q in out:
+			if q.distance_to(out[0]) > 0.5:
+				return out
+		out.insert(0, Vector2.ZERO)
+	return out
+
 ## A Raw shape flies toward the part of the pad it was drawn on: up-right on the pad, up-right in
-## the world. A stroke balanced around the centre flies along its own direction instead.
-static func _raw_aim(s: PackedVector2Array, along: Vector2) -> Vector2:
+## the world. A straight stroke across the centre flies along itself. Anything else balanced around
+## the centre has no side of its own (zero): the player sends it the way Crescent faces.
+static func _raw_aim(s: PackedVector2Array, along: Vector2, straight: bool) -> Vector2:
 	var sum := Vector2.ZERO
 	var length := 0.0
 	for i in range(1, s.size()):
@@ -76,7 +101,11 @@ static func _raw_aim(s: PackedVector2Array, along: Vector2) -> Vector2:
 		sum += (s[i] + s[i - 1]) * 0.5 * step
 		length += step
 	var middle := sum / maxf(0.001, length)
-	var aim := middle.normalized() if middle.length() > 0.2 else along
+	var aim := middle.normalized()
+	if middle.length() < 0.2:
+		if not straight:
+			return Vector2.ZERO
+		aim = along
 	if absf(aim.y) < 0.17:   # within ~10 degrees of level: fly level
 		aim = Vector2(1.0 if aim.x >= 0.0 else -1.0, 0.0)
 	return aim

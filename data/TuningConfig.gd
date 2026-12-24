@@ -32,6 +32,8 @@ extends Resource
 @export var guard_block_cost: float = 8.0
 @export var ring_shield_duration: float = 1.70
 @export var guard_regen_lock: float = 0.50
+## Length of the hit animation, during which he cannot boost or cast. Matches HeroRigSetup.FULL_SHOTS.
+@export var flinch_time: float = 0.45
 @export var hurt_invuln: float = 0.75
 
 @export_group("Energy")
