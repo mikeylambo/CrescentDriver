@@ -58,6 +58,7 @@ var _card_gold := 0.0
 var _was_drawing := false
 ## Last finished stroke: the card keeps showing what the player drew through the cast verdict.
 var _last_stroke := PackedVector2Array()
+var _last_title := "READY"
 
 # Combat status (docs/refs/hud-production/ui/02-combat-status.png, cut into status/)
 const STATUS_ART := ART + "status/"
@@ -207,6 +208,7 @@ func notify_cast(shape: Dictionary, is_fresh: bool) -> void:
 		title = "BRIDGE"
 	if title == "" or title == "NONE":
 		title = "CAST"
+	_last_title = title
 	# Show the player's own stroke when there is one (a quick-cast repeat has none: fall back to icons).
 	var has_stroke := _last_stroke.size() > 1
 	var shape_icon: String = "stroke" if has_stroke else ("raw" if raw else ({"line": "line", "arch": "crescent", "circle": "circle"}.get(kind, "quick_cast")))
@@ -263,8 +265,24 @@ func _step_card(dt: float) -> void:
 			_next_card()
 		return
 	var en := _ratio(hud.get("energy_bar"))
-	_card_state = "low_energy" if en < 0.15 else "idle"
-	_card_title = "LOW ENERGY" if en < 0.15 else "READY"
+	# At rest the card holds the last shape cast: it is what a quick-cast repeats.
+	var last := _last_cast()
+	_card_state = "last" if last.size() > 1 else ("low_energy" if en < 0.15 else "idle")
+	_card_title = "LOW ENERGY" if en < 0.15 else (_last_title if last.size() > 1 else "READY")
+
+## The shape a quick-cast would fire right now, turned the way he faces.
+func _last_cast() -> PackedVector2Array:
+	var p := _player()
+	var shape = p.get("last_cast_shape") if p != null else null
+	if not (shape is Dictionary) or shape.is_empty():
+		return PackedVector2Array()
+	var pts: PackedVector2Array = shape.get("pts", PackedVector2Array())
+	if p.get("last_cast_facing") == p.get("facing") or not str(shape.get("type", "")) in ["line", "crescent", "raw"]:
+		return pts
+	var turned := PackedVector2Array()
+	for q in pts:
+		turned.append(Vector2(-q.x, q.y))
+	return turned
 
 func _mode_text() -> String:
 	var gs := get_node_or_null("/root/GameState")
@@ -286,6 +304,8 @@ func _draw_shape_card(o: Vector2) -> void:
 	var p := _player()
 	if _card_state == "drawing" and p != null and (p.get("stroke_points") as PackedVector2Array).size() > 1:
 		_draw_live_stroke(p.get("stroke_points"), well)
+	elif _card_state == "last":
+		_draw_live_stroke(_last_cast(), well)
 	elif _card_state == "stroke" and _last_stroke.size() > 1:
 		_draw_live_stroke(_last_stroke, well)
 	elif shape_icons.has(_card_state):
@@ -293,7 +313,7 @@ func _draw_shape_card(o: Vector2) -> void:
 		draw_texture_rect(shape_icons[_card_state], well, false, flash)
 	if _card_gold > 0.0:
 		draw_rect(well.grow(-2), Color(1.0, 0.78, 0.2, 0.35 * _card_gold), false, 6.0)
-	var title_col := PEARL.lerp(Color(1.0, 0.82, 0.25), clampf(_card_gold * 2.0, 0.0, 1.0)) if _card_state != "low_energy" else RED.lightened(0.25)
+	var title_col := PEARL.lerp(Color(1.0, 0.82, 0.25), clampf(_card_gold * 2.0, 0.0, 1.0)) if _card_title != "LOW ENERGY" else RED.lightened(0.25)
 	_text(Vector2(278, 84), _card_title, 50, title_col, 10)
 	var mode := _mode_text()
 	_text(Vector2(338, 142), mode, 30, INK, 0)
