@@ -31,6 +31,33 @@ This document tracks every remaining pillar required to elevate **Crescent Drive
 - Add hit-flash shader overlay, grounded blob/drop shadows beneath every airborne actor, and secondary motion (coat tails, hair, Tyra's separate `drafting-halo-accessory`).
 
 ### 2. True Level Design & Signature District Gimmicks
+#### Sibling Geometry Review (gate: before new sibling stages, enemies or boss patterns)
+Status: Planned, after the Focus playtest. Mike approves the result.
+
+Working draft, not final:
+- Kanon: lines and angles
+- Zippora: circles and rotation
+- Hector: division and branching
+- Tyra: enclosure
+
+For each sibling, check the language against:
+- Virtue, and how it became twisted
+- Name meaning
+- Color scheme and silhouette
+- Theme, and the reason behind their "No"
+- District, enemies and boss attacks
+- The power Crescent gains (powers are open to change)
+
+Pass when:
+- Each language expresses the virtue, not just the look
+- All four are easy to tell apart without color
+- Each works as a map layout, an enemy formation and an attack pattern
+- Crescent's freehand drawing contrasts with all four
+
+Existing story and dialogue are placeholder. The sibling names,
+virtues and themes are what hold weight.
+
+#### Level design and gimmicks
 - Expand each district from 4 arena boxes into 6–10 connected scrolling rooms with camera locks, vertical shafts, mid-bosses, checkpoints, and secrets.
 - **Sunline Skyway:** High-speed sky-rail cars, angled Ricochet mirror banks, boost rails.
 - **Pendulum Works:** Swinging clockwork pendulums (rideable/parryable), conveyor gears, collapsing decks.

@@ -15,6 +15,10 @@ var _halo_mat: StandardMaterial3D = null
 var _core: MeshInstance3D = null
 var _halo: MeshInstance3D = null
 var _jets: Array[Node3D] = []
+var _forearm: BoneAttachment3D = null
+var _wrist: MeshInstance3D = null   # Focus schemes: gold while Fresh Ink is loaded
+var _wrist_mat: StandardMaterial3D = null
+const FRESH := Color(1.0, 0.84, 0.26)
 var _charge := 0.0   # 0..1 ink held at the hand
 var _flare := 0.0    # release pop
 var _thrust := 0.0   # 0..1 boot jets
@@ -33,6 +37,17 @@ func setup(skeleton: Skeleton3D, body: Node) -> void:
 	_core = _part(_orb, _ball(0.036), _mat(Color(1, 1, 0.97)))
 	for i in MOTES:
 		_motes.append(_part(_orb, _ball(0.017), _mat(Color(1, 1, 0.97))))
+	_forearm = _attach(skeleton, "LeftLowerArm")
+	_wrist_mat = _mat(INK)
+	var band := TorusMesh.new()
+	band.inner_radius = 0.105
+	band.outer_radius = 0.135
+	band.rings = 20
+	band.ring_segments = 8
+	_wrist = _part(self, band, _wrist_mat)
+	_wrist.name = "WristRing"
+	_wrist.top_level = true
+	_wrist.visible = false
 	for i in 2:
 		var j := Node3D.new()
 		j.name = "BootJet%d" % i
@@ -99,16 +114,45 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	_flare = maxf(0.0, _flare - delta * 5.0)
-	_charge = move_toward(_charge, 1.0 if bool(_body.get("is_drawing")) else 0.0, delta * 9.0)
+	var drawing := bool(_body.get("is_drawing"))
+	if _in_focus():   # ink gathers at normal speed while the world is slow
+		delta /= maxf(0.05, Engine.time_scale)
+	_charge = move_toward(_charge, 1.0 if drawing else (0.5 if _fresh_loaded() else 0.0), delta * 9.0)
 	_thrust = move_toward(_thrust, 1.0 if float(_body.get("dash_timer")) > 0.0 else 0.0, delta * (40.0 if float(_body.get("dash_timer")) > 0.0 else 7.0))
 
+func _in_focus() -> bool:
+	return "focus" in _body and _body.focus.active
+
+func _fresh_loaded() -> bool:
+	return _body.has_method("uses_focus") and _body.uses_focus() and _body.equipped.fresh_loaded and not _body.defeated
+
+## Idle puts his drawing hand behind his body. The loaded-shot signal must still be seen.
+func _in_front(at: Vector3) -> Vector3:
+	return Vector3(at.x, at.y, maxf(at.z, (_body as Node3D).global_position.z + 0.45))
+
+func _step_wrist() -> void:
+	_wrist.visible = _in_focus() or _fresh_loaded()
+	if not _wrist.visible:
+		return
+	var along := (_hand.global_position - _forearm.global_position).normalized()
+	var axis := (along * 0.4 + Vector3(0, 0, 1)).normalized()   # turned to the camera, so it reads as a ring
+	var side := axis.cross(Vector3.UP).normalized()
+	_wrist.global_basis = Basis(side, axis, side.cross(axis)).scaled(Vector3.ONE * (1.25 if _in_focus() else 1.0 + 0.08 * sin(_t * 6.0)))
+	_wrist.global_position = _in_front(_hand.global_position - along * 0.06)
+	var col := INK.lightened(0.3) if _in_focus() else FRESH
+	_wrist_mat.albedo_color = col
+	_wrist_mat.emission = col
+
 func _step_hand() -> void:
+	_step_wrist()
 	var power := maxf(_charge, _flare)
 	_orb.visible = power > 0.01
 	if not _orb.visible:
 		return
 	_orb.global_position = _hand.global_position + Vector3(0, 0, 0.10)
-	var col: Color = _body.get("ink_color")
+	if _fresh_loaded():
+		_orb.global_position = _in_front(_orb.global_position)
+	var col: Color = FRESH if _fresh_loaded() and not bool(_body.get("is_drawing")) else _body.get("ink_color")
 	_halo_mat.albedo_color = Color(col, 0.38)
 	_halo_mat.emission = col
 	var pulse := 1.0 + 0.14 * sin(_t * 16.0)

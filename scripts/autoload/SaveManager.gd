@@ -77,6 +77,8 @@ func save_state(state: Object, path: String = "") -> bool:
 		"mode": str(state.mode),
 		"assist": str(state.assist),
 		"deadzone": float(state.deadzone),
+		"draw_scheme": str(state.draw_scheme) if "draw_scheme" in state else "classic",
+		"focus_time_scale": float(state.focus_time_scale) if "focus_time_scale" in state else 0.25,
 		"reduce_flashes": bool(state.reduce_flashes),
 		"reduce_shake": bool(state.reduce_shake),
 		"calm_backdrop": bool(state.calm_backdrop),
@@ -138,6 +140,11 @@ func load_state(state: Object, path: String = "") -> bool:
 	if a in ["high", "mid", "low"]:
 		state.assist = a
 	state.deadzone = clampf(_safe_float(parsed, "deadzone", 0.30), 0.15, 0.55)
+	if "draw_scheme" in state:
+		state.draw_scheme = "classic"   # the setters ignore anything that is not a real option
+		state.draw_scheme = str(parsed.get("draw_scheme", "classic"))
+		state.focus_time_scale = 0.25
+		state.focus_time_scale = _safe_float(parsed, "focus_time_scale", 0.25)
 	state.reduce_flashes = bool(parsed.get("reduce_flashes", false))
 	state.reduce_shake = bool(parsed.get("reduce_shake", false))
 	state.calm_backdrop = bool(parsed.get("calm_backdrop", true))

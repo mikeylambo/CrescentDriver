@@ -146,6 +146,7 @@ func _trigger_dawn() -> void:
 		if sm != null:
 			sm.save_state(gs)
 	if player != null:
+		player.cancel_active_draw()
 		player.set_physics_process(false)
 		player.set_process_unhandled_input(false)
 	if hud != null:

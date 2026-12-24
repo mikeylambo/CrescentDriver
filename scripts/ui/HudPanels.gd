@@ -209,6 +209,8 @@ func notify_cast(shape: Dictionary, is_fresh: bool) -> void:
 	if title == "" or title == "NONE":
 		title = "CAST"
 	_last_title = title
+	if _equipped() != null:
+		_last_stroke = _last_cast()   # what flew, not the last thing scribbled
 	# Show the player's own stroke when there is one (a quick-cast repeat has none: fall back to icons).
 	var has_stroke := _last_stroke.size() > 1
 	var shape_icon: String = "stroke" if has_stroke else ("raw" if raw else ({"line": "line", "arch": "crescent", "circle": "circle"}.get(kind, "quick_cast")))
@@ -240,6 +242,11 @@ func _next_card() -> void:
 func _player() -> Node:
 	return hud.get("bound_player") if hud != null else null
 
+## The shape held ready in the Focus schemes, or null in Classic.
+func _equipped() -> RefCounted:
+	var p := _player()
+	return p.equipped if p != null and p.has_method("uses_focus") and p.uses_focus() else null
+
 func _step_card(dt: float) -> void:
 	_card_pop = maxf(0.0, _card_pop - dt * 5.0)
 	_card_shake = maxf(0.0, _card_shake - dt * 3.0)
@@ -269,10 +276,19 @@ func _step_card(dt: float) -> void:
 	var last := _last_cast()
 	_card_state = "last" if last.size() > 1 else ("low_energy" if en < 0.15 else "idle")
 	_card_title = "LOW ENERGY" if en < 0.15 else (_last_title if last.size() > 1 else "READY")
+	var held := _equipped()
+	if held != null:
+		if en * 100.0 >= held.cost:
+			_card_title = "RAW" if held.is_raw else {"arch": "BRIDGE", "circle": "CIRCLE"}.get(held.type, held.type.to_upper())
+		if held.fresh_loaded:   # stays gold until the Fresh shot is spent
+			_card_gold = 0.75 + 0.25 * sin(_t * 5.0)
 
 ## The shape a quick-cast would fire right now, turned the way he faces.
 func _last_cast() -> PackedVector2Array:
 	var p := _player()
+	var held := _equipped()
+	if held != null:
+		return held.aimed(Vector2.ZERO, p.facing)["pts"]
 	var shape = p.get("last_cast_shape") if p != null else null
 	if not (shape is Dictionary) or shape.is_empty():
 		return PackedVector2Array()
@@ -283,6 +299,10 @@ func _last_cast() -> PackedVector2Array:
 	for q in pts:
 		turned.append(Vector2(-q.x, q.y))
 	return turned
+
+func _focus_free() -> bool:
+	var gs := get_node_or_null("/root/GameState")
+	return gs != null and gs.focus_time_scale >= 1.0
 
 func _mode_text() -> String:
 	var gs := get_node_or_null("/root/GameState")
@@ -314,6 +334,13 @@ func _draw_shape_card(o: Vector2) -> void:
 	if _card_gold > 0.0:
 		draw_rect(well.grow(-2), Color(1.0, 0.78, 0.2, 0.35 * _card_gold), false, 6.0)
 	var title_col := PEARL.lerp(Color(1.0, 0.82, 0.25), clampf(_card_gold * 2.0, 0.0, 1.0)) if _card_title != "LOW ENERGY" else RED.lightened(0.25)
+	var held := _equipped()
+	if held != null and p != null:   # Focus charge: a full dot is ready, a hollow one is refilling
+		var at := Vector2(612, 132)
+		draw_circle(at, 15.0, INK)
+		draw_arc(at, 15.0, 0.0, TAU, 24, PEARL, 3.0, true)
+		if p.focus.charged or _focus_free():
+			draw_circle(at, 9.0, CYAN)
 	_text(Vector2(278, 84), _card_title, 50, title_col, 10)
 	var mode := _mode_text()
 	_text(Vector2(338, 142), mode, 30, INK, 0)

@@ -55,9 +55,9 @@ func _initialize() -> void:
 	gs.active_slot = 3
 	gs.reset_progress_for_new_game()
 	gs.haptics_enabled = false
-	# Optional part names after "--" (spawns shards seals effects ghost body defeat) so parts can run side by side.
+	# Optional part names after "--" (spawns shards seals effects ghost body defeat kit focus) so parts can run side by side.
 	var only := OS.get_cmdline_user_args()
-	for part in ["spawns", "shards", "seals", "effects", "ghost", "body", "defeat", "kit"]:
+	for part in ["spawns", "shards", "seals", "effects", "ghost", "body", "defeat", "kit", "focus"]:
 		if only.is_empty() or part in only:
 			await call("test_" + part)
 	print("=== LIVE SUMMARY: %d passed, %d failed ===" % [_pass, _fail])
@@ -633,3 +633,333 @@ func test_ghost() -> void:
 	ok(stage._ghost._rig == null, "ghosts are Time Attack only")
 	root.get_node("SaveManager").delete_slot(3)
 	ok(not FileAccess.file_exists(Ghost.path_for(3, "sunline")), "deleting a profile deletes its ghosts")
+
+# ------------------------------------------------------------------ Focus drawing (experiment)
+
+func _pad(p: Dictionary, n: int = 1) -> void:
+	player.input_override = p
+	await frames(n)
+
+## Fresh start in an empty arena, full speed, nothing in the air.
+func _focus_ready(scheme: String, face: float = 1.0) -> void:
+	gs.draw_scheme = scheme
+	await _pad({})
+	await _shots_done()
+	player.reset_for_sector(Vector3(-2.0, 0.02, 0))
+	player.facing = face
+	await _pad({}, 12)
+
+func _stroke(name: String) -> Array:
+	var out := []
+	for i in 13:
+		var t := i / 12.0
+		match name:
+			"line": out.append(Vector2(t, 0))
+			"crescent": out.append(Vector2.from_angle(lerpf(-1.1, 1.1, t)))   # clockwise on the pad
+			"back": out.append(Vector2.from_angle(lerpf(1.1, -1.1, t)))
+			"circle": out.append(Vector2.from_angle(TAU * t * 1.05))
+	return out
+
+## Opens Focus, draws, and ends it the way the scheme does.
+func _draw_shape(scheme: String, name: String) -> void:
+	var hold: Dictionary = {"rt": 1.0} if scheme == "focus_hold" else {}
+	await _pad({"rt": 1.0} if hold else {"rs": true}, 11 if hold else 1)
+	for q in _stroke(name):
+		await _pad(hold.merged({"rx": q.x, "ry": q.y}))
+	if hold:
+		await _pad({}, 2)
+	else:
+		await _pad({}, 8)
+
+func _tap_fire(toward: Vector2) -> Node:
+	for n in get_nodes_in_group("transient_entities"):
+		n.queue_free()
+	await frames(1)
+	var a := {"rx": toward.x, "ry": toward.y}
+	await _pad(a.merged({"rt": 1.0}))
+	await _pad(a)
+	await _pad(a)
+	for n in get_nodes_in_group("transient_entities"):
+		if "shape_type" in n and not n.is_queued_for_deletion():
+			return n
+	return null
+
+func _full_speed(what: String) -> void:
+	ok(Engine.time_scale == 1.0 and not player.focus.active and not player.is_drawing, "%s leaves full speed (%.2f)" % [what, Engine.time_scale])
+
+func _unfrozen() -> void:
+	for i in 600:
+		await physics_frame
+		if not root.get_node("JuiceManager")._hitstop_active:
+			return
+
+func test_focus() -> void:
+	gs.set_difficulty("standard")
+	gs.mode = "hybrid"
+	gs.assist = "high"
+	await open_stage("sunline", 0)
+	await _clear_enemies()
+	var casts := []
+	player.cast_executed.connect(func(s, f): casts.append([s.type, f]))
+	var sm := root.get_node("SaveManager")
+	for scheme in ["focus_hold", "focus_click"]:
+		var tag: String = scheme + ": "
+		await _focus_ready(scheme)
+		player.equipped = player.EquippedShapeScript.new()
+		casts.clear()
+		# The plain Line he starts with, no Fresh bonus.
+		var shot := await _tap_fire(Vector2.ZERO)
+		ok(shot != null and shot.shape_type == "line" and not shot.is_fresh and shot.vel.x > 0.0 and shot.vel.y == 0.0, tag + "starts with a plain Line fired forward")
+		# Drawing: slow, nothing fired, shape kept with Fresh loaded.
+		await _focus_ready(scheme)
+		casts.clear()
+		var e0: float = player.energy
+		await _pad({"rt": 1.0} if scheme == "focus_hold" else {"rs": true}, 9 if scheme == "focus_hold" else 1)
+		if scheme == "focus_hold":
+			ok(not player.focus.active, tag + "0.15 s is still a tap")
+			await _pad({"rt": 1.0}, 2)
+		ok(player.focus.active, tag + "Focus opens")
+		await _pad({"rt": 1.0}, 5)
+		ok(is_equal_approx(Engine.time_scale, 0.25), tag + "time runs at 25%% (%.2f)" % Engine.time_scale)
+		ok(is_equal_approx(player.get_physics_process_delta_time(), 0.25 / 60.0), tag + "each step carries a quarter of the time")
+		# Hit-stop inside Focus goes back to Focus speed, not to 1.0.
+		var jm := root.get_node("JuiceManager")
+		jm.trigger_hitstop(0.03)
+		ok(Engine.time_scale < 0.1, tag + "hit-stop wins while it lasts")
+		for i in 40:
+			if not jm._hitstop_active:
+				break
+			OS.delay_msec(5)
+			await process_frame
+		ok(player.focus.active and is_equal_approx(Engine.time_scale, 0.25), tag + "hit-stop returns to Focus speed (%.2f)" % Engine.time_scale)
+		await _focus_ready(scheme)
+		await _draw_shape(scheme, "crescent")
+		ok(player.equipped.type == "crescent" and player.equipped.fresh_loaded, tag + "the stroke is equipped with Fresh Ink")
+		ok(casts.is_empty() and player.energy == e0, tag + "finishing fires nothing and costs nothing")
+		await frames(8)
+		_full_speed(tag + "finishing")
+		# No charge: refused, and in focus_hold letting go still fires.
+		var log := []
+		var on_reject := func(r): log.append(r)
+		player.cast_rejected.connect(on_reject)
+		await _pad({"rt": 1.0} if scheme == "focus_hold" else {"rs": true}, 14)
+		ok(not player.focus.active and log == ["no_focus"], tag + "no charge: one refusal")
+		if scheme == "focus_hold":
+			await _pad({}, 2)
+			ok(casts.size() == 1, tag + "letting go still fires")
+		player.focus.refill()
+		await _focus_ready(scheme)
+		await _draw_shape(scheme, "crescent")
+		# Fresh survives a refused shot and goes with exactly one.
+		casts.clear()
+		player.energy = 3.0
+		await _tap_fire(Vector2.RIGHT)
+		ok(casts.is_empty() and player.equipped.fresh_loaded and log.has("insufficient_energy"), tag + "a shot refused for energy keeps Fresh Ink")
+		player.energy = 100.0
+		shot = await _tap_fire(Vector2.RIGHT)
+		ok(shot != null and shot.damage == 65, tag + "first shot is Fresh (65)")
+		shot = await _tap_fire(Vector2.RIGHT)
+		ok(shot != null and shot.damage == 52, tag + "second shot is plain (52)")
+		ok(casts == [["crescent", true], ["crescent", false]], tag + "Fresh applies to exactly one shot")
+		player.cast_rejected.disconnect(on_reject)
+		# Cancelled and empty drawings keep the old shape.
+		var kept = player.equipped
+		await _focus_ready(scheme)
+		await _pad({"rt": 1.0} if scheme == "focus_hold" else {"rs": true}, 11)
+		await _pad({"rt": 1.0, "rx": 1.0}, 3)
+		await _pad({"rt": 1.0, "rx": 1.0, "b": true}, 1)
+		await _pad({"rx": 1.0}, 12)
+		ok(player.equipped == kept, tag + "a cancelled stroke keeps the old shape")
+		_full_speed(tag + "cancelling")
+		await _focus_ready(scheme)
+		await _pad({"rt": 1.0} if scheme == "focus_hold" else {"rs": true}, 12)
+		await _pad({}, 1)
+		await _pad({} if scheme == "focus_hold" else {"rs": true}, 1)
+		await _pad({}, 12)
+		ok(player.equipped == kept, tag + "an empty drawing keeps the old shape")
+		_full_speed(tag + "an empty drawing")
+		gs.mode = "raw"   # a tiny Raw stroke is unreadable
+		await _focus_ready(scheme)
+		await _pad({"rt": 1.0} if scheme == "focus_hold" else {"rs": true}, 11)
+		player.stroke_points = PackedVector2Array([Vector2(0.1, 0), Vector2(0.12, 0.03)])
+		player._close_focus("finish", 0.1)
+		ok(player.equipped == kept, tag + "an unreadable stroke keeps the old shape")
+		gs.mode = "hybrid"
+		# A stick already tilted for aiming does not draw until it moves.
+		await _focus_ready(scheme)
+		await _pad({"rt": 1.0, "rx": 1.0} if scheme == "focus_hold" else {"rs": true, "rx": 1.0}, 14)
+		ok(player.focus.active and player.stroke_points.is_empty(), tag + "a held aim is not ink")
+		await _pad({"rt": 1.0, "rx": 0.8, "ry": 0.6}, 2)
+		ok(not player.stroke_points.is_empty(), tag + "moving it is")
+		# L2: full speed before the parry window, stroke kept, nothing fired.
+		casts.clear()
+		player.input_override = {"rt": 1.0, "rx": 0.8, "ry": 0.6, "lt": true}
+		await frames(1)
+		ok(Engine.time_scale == 1.0 and player.guard_held and player.guard_elapsed == 0.0, tag + "L2 restores full speed before the parry window (%.2f, %.3f)" % [Engine.time_scale, player.guard_elapsed])
+		await _pad({"lt": true}, 6)
+		ok(absf(player.guard_elapsed - 0.1) < 0.001, tag + "the parry window runs at normal speed")
+		player.focus.charged = false
+		player.receive_hit("projectile", 10)
+		ok(player.focus.charged, tag + "a parry refills Focus")
+		await _unfrozen()
+		await _pad({}, 3)
+		ok(casts.is_empty(), tag + "guarding out of Focus never fires")
+		# Every other way out.
+		for exit in ["timeout", "hit", "pause", "sector", "pit", "boss", "defeat"]:
+			await _focus_ready(scheme)
+			var before = player.equipped
+			casts.clear()
+			await _pad({"rt": 1.0} if scheme == "focus_hold" else {"rs": true}, 11)
+			var ink := {"rt": 1.0, "rx": 0.6, "ry": -0.8}
+			await _pad(ink, 4)
+			ok(player.focus.active and Engine.time_scale < 0.3, tag + "in Focus before " + exit)
+			var menu: Node = stage.find_child("PauseMenu", true, false)
+			match exit:
+				"timeout": await _pad(ink, 40)
+				"hit": player.apply_damage(10)
+				"pause": menu.open_menu()
+				"defeat": player.apply_damage(500)
+				"sector": stage.load_sector(0)
+				"pit": player.apply_pit_fall()
+				"boss":
+					var bs = load("res://scripts/stages/BossStaging.gd").new()
+					stage.add_child(bs)
+					player.focus_ended.connect(func(how, _r, _s): casts.append(how), CONNECT_ONE_SHOT)
+					bs.defeat_at(Vector3(3, 1, 0), "kanon", stage, null, "", null)
+					ok(casts == ["cancel"], tag + "a boss falling ends Focus")
+					casts.clear()
+			if exit == "timeout":
+				await frames(8)
+			elif exit == "pause":
+				_full_speed(tag + "pausing")
+				menu.close_menu()
+			elif exit == "boss":
+				for i in 900:   # its own slow-motion beat, on the real clock
+					await physics_frame
+					if i > 30 and Engine.time_scale == 1.0 and not root.get_node("TimeControl")._asks.size():
+						break
+					OS.delay_msec(2)
+			await _unfrozen()
+			_full_speed(tag + exit)
+			var keeps: bool = exit in ["pause", "sector", "boss"]
+			ok((player.equipped == before) == keeps, tag + "%s %s" % [exit, "keeps the old shape" if keeps else "equips the stroke"])
+			await _pad({}, 3)
+			ok(casts.is_empty(), tag + exit + " never fires")
+			await _clear_enemies()
+		await open_stage("sunline", 0)   # the Game Over screen holds the old one
+		paused = false
+		await _clear_enemies()
+		player.cast_executed.connect(func(s, f): casts.append([s.type, f]))
+	# Leaving the scene in the middle of Focus.
+	await _focus_ready("focus_click")
+	await _pad({"rs": true}, 8)
+	ok(Engine.time_scale < 0.3, "in Focus before the scene goes")
+	await open_stage("sunline", 0)
+	ok(Engine.time_scale == 1.0, "a scene change restores full speed")
+	await _clear_enemies()
+	# Aim, for each shape, drawn facing one way and fired every way. The top of the drawing stays on top.
+	for mode in ["hybrid", "raw"]:
+		for name in (["line", "crescent", "back"] if mode == "hybrid" else ["crescent"]):
+			for face in [1.0, -1.0]:
+				gs.mode = mode
+				await _focus_ready("focus_click", face)
+				await _draw_shape("focus_click", name)
+				gs.active_rule = "afterimage"   # no ricochet off the deck
+				for to in [Vector2.RIGHT, Vector2.LEFT, Vector2(0.7, -0.7), Vector2(-0.7, -0.7), Vector2(0, -1), Vector2(-0.8, 0.6)]:
+					player.energy = 100.0
+					var s := await _tap_fire(to)
+					var what := "%s %s facing %d toward %s" % [mode, name, face, to]
+					ok(s != null and s.vel.normalized().dot(Vector2(to.x, -to.y).normalized()) > 0.999, what + " flies there (%s)" % (s.vel if s != null else "nothing"))
+					ok(s != null and s.is_returning == (name == "back" and mode == "hybrid"), what + " keeps its kind")
+					ok(player.facing == face, what + " does not turn him")
+	gs.active_rule = "standard"
+	# Mirrored, never upside down: a mark above the stroke stays above it for every sideways aim.
+	var Shape = load("res://scripts/combat/EquippedShape.gd")
+	for forward in [Vector2(1, 0), Vector2(-1, 0), Vector2(0.7, -0.7), Vector2(-0.7, 0.7)]:
+		var up := Vector2(forward.y, -forward.x) * (1.0 if forward.x > 0 else -1.0)
+		var e = Shape.from_drawing({"type": "raw", "dir": forward, "pts": PackedVector2Array([Vector2.ZERO, up])}, PackedVector2Array(), 1.0)
+		for to in [Vector2(1, 0), Vector2(-1, 0), Vector2(0.8, 0.5), Vector2(-0.8, 0.5), Vector2(-0.8, -0.5)]:
+			ok(e.aimed(to, 1.0)["pts"][1].y < -0.5, "drawn %s fired %s is upright" % [forward, to])
+	# Ring ignores aim; bridge rises in front.
+	gs.mode = "hybrid"
+	await _focus_ready("focus_click")
+	await _draw_shape("focus_click", "circle")
+	var ring := await _tap_fire(Vector2(-1, 0))
+	ok(ring != null and ring.shape_type == "circle" and player.ring_shield_timer > 0.0, "Pulse Ring ignores aim and shields")
+	await _focus_ready("focus_click", -1.0)
+	player.equipped = Shape.from_drawing({"type": "arch", "cost": 20}, PackedVector2Array(), 1.0)
+	await _tap_fire(Vector2(0.7, -0.7))
+	var bridges := get_nodes_in_group("temporary_platforms")
+	ok(bridges.size() > 0 and bridges[-1].global_position.x < player.global_position.x, "Arc Bridge rises in front of him")
+	# 100%: no slowing, no limit, no charge.
+	gs.focus_time_scale = 1.0
+	await _focus_ready("focus_click")
+	player.focus.charged = false
+	await _pad({"rs": true}, 1)
+	await _pad({"rx": 0.9}, 90)
+	ok(player.focus.active and Engine.time_scale == 1.0 and not player.focus.charged, "100% never slows, times out or spends a charge")
+	await _pad({}, 8)
+	gs.focus_time_scale = 0.25
+	# Recharge is 3 s of game time.
+	await _focus_ready("focus_click")
+	await _draw_shape("focus_click", "line")
+	await frames(165)
+	ok(not player.focus.charged, "not yet at 2.75 s")
+	await frames(25)
+	ok(player.focus.charged, "charged after 3 s")
+	# Time Attack stays Classic; the Pause rows change and save the options.
+	gs.run_mode = "time_attack"
+	ok(not player.uses_focus(), "Time Attack stays Classic")
+	gs.run_mode = "story"
+	var pm: Node = stage.find_child("PauseMenu", true, false)
+	gs.draw_scheme = "classic"
+	pm.open_menu()
+	ok(pm._focus_speed_btn.disabled, "Focus Speed is off in Classic")
+	pm._scheme_btn.pressed.emit()
+	pm._focus_speed_btn.pressed.emit()
+	ok(gs.draw_scheme == "focus_hold" and is_equal_approx(gs.focus_time_scale, 0.5), "Pause cycles scheme and speed")
+	gs.draw_scheme = "classic"
+	gs.focus_time_scale = 0.25
+	sm.load_slot(gs, 3)
+	ok(gs.draw_scheme == "focus_hold" and is_equal_approx(gs.focus_time_scale, 0.5), "both options are saved")
+	pm.close_menu()
+	gs.focus_time_scale = 0.25
+	# L1 jumps unless the player gave L1, or jump, another button.
+	ok(gs.l1_jumps(), "L1 is a second jump")
+	gs.custom_padbinds = {"boost": 9}
+	ok(not gs.l1_jumps(), "not when L1 is boost")
+	gs.custom_padbinds = {"jump": 2}
+	ok(not gs.l1_jumps(), "not when jump was moved")
+	gs.custom_padbinds = {}
+	# What the rules add when they work on every shot (reported, not balanced).
+	gs.afterimage_unlocked = true
+	gs.split_unlocked = true
+	for kind in ["line", "crescent"]:
+		for rule in ["standard", "afterimage", "split"]:
+			var took := []
+			for gap in [1.6, 3.2, 4.4]:
+				gs.active_rule = rule
+				await _focus_ready("focus_click")
+				var foe: Node3D = load("res://scripts/enemies/EnemyLancer.gd").new()
+				stage.add_child(foe)
+				foe._clock = 99.0
+				foe.max_hp = 900
+				foe.hp = 900
+				foe.global_position = player.global_position + Vector3(gap, 0.46, 0)
+				foe.home_pos = foe.global_position
+				if kind == "line":
+					player.equipped = Shape.new()
+				else:
+					player.equipped = Shape.from_drawing({"type": "crescent", "turn": 2.2, "cost": 16, "pts": PackedVector2Array([Vector2(-0.2, -0.6), Vector2(0.15, 0), Vector2(-0.2, 0.6)])}, PackedVector2Array(), 1.0)
+				player.equipped.fresh_loaded = false
+				player.fire_equipped(Vector2.RIGHT)
+				await frames(60)
+				await _shots_done()
+				took.append(900 - foe.hp)
+				foe.queue_free()
+				await frames(2)
+			print("   REPEAT %s with %s: %s at 1.6 / 3.2 / 4.4 m" % [kind, rule, took])
+			if rule != "standard":
+				ok(took != [player.cfg.line_damage if kind == "line" else player.cfg.crescent_damage, 0, 0] and took[1] > 0, "%s changes a repeat %s" % [rule, kind])
+	gs.active_rule = "standard"
+	gs.draw_scheme = "classic"

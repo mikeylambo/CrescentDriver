@@ -7,6 +7,8 @@ const CombatResolverScript = preload("res://scripts/combat/CombatResolver.gd")
 const EnergyConstructScript = preload("res://scripts/combat/EnergyConstruct.gd")
 const ArcBridgeScript = preload("res://scripts/combat/ArcBridge.gd")
 const KineticConstructScript = preload("res://scripts/combat/KineticConstruct.gd")
+const FocusDrawScript = preload("res://scripts/player/FocusDraw.gd")
+const EquippedShapeScript = preload("res://scripts/combat/EquippedShape.gd")
 
 signal cast_executed(shape_data: Dictionary, is_fresh: bool)
 signal cast_rejected(reason: String)
@@ -18,6 +20,10 @@ signal energy_changed(en: float)
 signal air_boosts_changed(count: int)
 signal player_defeated
 signal animation_state_changed(anim_name: String)
+## Focus schemes only.
+signal focus_started
+signal focus_ended(how: String, result: String, seconds: float)   # result: equipped / invalid / empty / cancelled
+signal shape_equipped(shape: RefCounted)
 
 @export var cfg: Resource = preload("res://data/TuningConfig.tres")
 
@@ -61,6 +67,12 @@ var _smoothed_stick: Vector2 = Vector2.ZERO
 var _smoothed_valid: bool = false
 var _stick_active: bool = false
 var _rt_engaged: bool = false
+
+## Focus schemes (experiment): input, the shape he holds, and where he points it.
+var focus := FocusDrawScript.new()
+var equipped := EquippedShapeScript.new()
+var aim := Vector2.RIGHT   # pad space
+var aiming := false        # a stick or cursor is pointing; otherwise shots go the way he faces
 
 ## v0.5 parity: per-frame gamepad snapshot in prototype screen space (y down).
 ## Set by deterministic harness tests (tests/feel); null = read the real Input singleton.
@@ -177,21 +189,24 @@ func _read_pad() -> Dictionary:
 			"jump": bool(o.get("lb", false)), "boost": bool(o.get("rb", false)),
 			"guard": bool(o.get("lt", false)), "rt": float(o.get("rt", 0.0)),
 			"rx": float(o.get("rx", 0.0)), "ry": float(o.get("ry", 0.0)), "cancel": bool(o.get("b", false)),
-			"jump_tap": false, "boost_tap": false, "cancel_tap": false,
+			"jump_tap": false, "boost_tap": false, "cancel_tap": false, "rs": bool(o.get("rs", false)), "fire_key": false,
 		}
 	var joy := -1
 	var pads := Input.get_connected_joypads()
 	if pads.size() > 0:
 		joy = pads[0]
 	var rt := Input.get_joy_axis(joy, JOY_AXIS_TRIGGER_RIGHT) if joy >= 0 else 0.0
-	if Input.is_action_pressed("draw_trigger"):
+	var focusing := uses_focus()
+	# In Focus schemes the draw key only fires: drawing by hand is on the mouse there.
+	var fire_key := focusing and rt < 0.1 and Input.is_action_just_pressed("draw_trigger")
+	if Input.is_action_pressed("draw_trigger") and not focusing:
 		rt = maxf(rt, Input.get_action_raw_strength("draw_trigger"))
 	return {
 		"lx": Input.get_joy_axis(joy, JOY_AXIS_LEFT_X) if joy >= 0 else 0.0,
 		"ly": Input.get_joy_axis(joy, JOY_AXIS_LEFT_Y) if joy >= 0 else 0.0,
 		"kx": Input.get_axis("move_left", "move_right"),
 		"ky": Input.get_axis("move_up", "move_down"),
-		"jump": Input.is_action_pressed("jump"),
+		"jump": Input.is_action_pressed("jump") or (focusing and joy >= 0 and Input.is_joy_button_pressed(joy, JOY_BUTTON_LEFT_SHOULDER) and _get_gs().l1_jumps()),
 		"boost": Input.is_action_pressed("boost"),
 		"guard": Input.is_action_pressed("guard"),
 		"rt": rt,
@@ -201,6 +216,8 @@ func _read_pad() -> Dictionary:
 		"jump_tap": Input.is_action_just_pressed("jump"),
 		"boost_tap": Input.is_action_just_pressed("boost"),
 		"cancel_tap": Input.is_action_just_pressed("cancel_draw"),
+		"rs": joy >= 0 and Input.is_joy_button_pressed(joy, JOY_BUTTON_RIGHT_STICK),
+		"fire_key": fire_key,
 	}
 
 func update_safe_ledge(floor_collider: Object) -> void:
@@ -257,7 +274,8 @@ static func _stroke_length(pts: PackedVector2Array) -> float:
 		l += pts[i].distance_to(pts[i - 1])
 	return l
 
-func cancel_active_draw() -> void:
+func cancel_active_draw(ease_out: float = 0.0) -> void:
+	_close_focus("cancel", ease_out)
 	is_drawing = false
 	is_mouse_drawing = false
 	_mouse_release_waiting = false
@@ -269,9 +287,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if defeated:
 		return
 	if event.is_action_pressed("cancel_draw") and is_drawing:
-		cancel_active_draw()
+		cancel_active_draw(cfg.focus_ease_out)
 		if is_inside_tree() and get_viewport() != null:
 			get_viewport().set_input_as_handled()
+		return
+	if uses_focus():
+		_focus_mouse(event)
 		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -364,6 +385,11 @@ func try_cast_stroke(points: PackedVector2Array, mode: String, is_fresh: bool, i
 		_reject_sound()
 		cast_rejected.emit("short_stroke")
 		return {"cast": false, "reason": "short_stroke"}
+	return _release_shape(shape, is_fresh, true)
+
+## Pays for a shape and sends it out. A shot he cannot afford changes nothing.
+func _release_shape(shape: Dictionary, is_fresh: bool, remember: bool) -> Dictionary:
+	var gs := _get_gs()
 	var cost: int = int(shape.get("cost", 0))
 	var inf_en: bool = gs.infinite_energy if gs else false
 	if not inf_en and energy < float(cost):
@@ -373,8 +399,9 @@ func try_cast_stroke(points: PackedVector2Array, mode: String, is_fresh: bool, i
 	if not inf_en:
 		energy = maxf(0.0, energy - float(cost))
 		energy_changed.emit(energy)
-	last_cast_shape = shape.duplicate(true)
-	last_cast_facing = facing
+	if remember:
+		last_cast_shape = shape.duplicate(true)
+		last_cast_facing = facing
 	if gs:
 		gs.record_cast(str(shape.get("type")), is_fresh)
 	_spawn_construct(shape, is_fresh)
@@ -383,7 +410,7 @@ func try_cast_stroke(points: PackedVector2Array, mode: String, is_fresh: bool, i
 		if str(shape.get("type", "")) == "circle" and am.has_method("play_radial_burst"):
 			am.play_radial_burst()
 			var jm_rb := _get_juice()
-			if jm_rb != null and jm_rb.has_method("on_radial_burst"):
+			if is_fresh and jm_rb != null and jm_rb.has_method("on_radial_burst"):
 				jm_rb.on_radial_burst(global_position if is_inside_tree() else position)
 		elif am.has_method("play_cast"):
 			am.play_cast(is_fresh, bool(shape.get("is_raw", false)))
@@ -404,26 +431,177 @@ func quick_cast() -> Dictionary:
 		for q in shape.get("pts", PackedVector2Array()):
 			flipped.append(Vector2(-q.x, q.y))
 		shape["pts"] = flipped
-	var cost: int = int(shape.get("cost", 12))
-	var inf_en: bool = gs.infinite_energy if gs else false
-	if not inf_en and energy < float(cost):
-		_reject_sound()
-		cast_rejected.emit("insufficient_energy")
-		return {"cast": false, "reason": "insufficient_energy"}
-	if not inf_en:
-		energy = maxf(0.0, energy - float(cost))
-		energy_changed.emit(energy)
-	if gs:
-		gs.record_cast(str(shape.get("type")), false)
-	_spawn_construct(shape, false)
+	return _release_shape(shape, false, false)
+
+# ------------------------------------------------------------------ Focus schemes (experiment)
+# Three separate steps: input draws a shape, _equip keeps it, fire_equipped sends it along an aim.
+
+func uses_focus() -> bool:
+	var gs := _get_gs()
+	return gs != null and "draw_scheme" in gs and gs.active_scheme() != "classic"
+
+func _exit_tree() -> void:
+	_close_focus("cancel", 0.0)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_close_focus("cancel", 0.0)
+
+## Reads aim, drawing and firing for one frame.
+func _handle_focus_input(delta: float, pad: Dictionary, cancel_pressed: bool) -> void:
+	focus.recharge(delta)
+	var gs := _get_gs()
+	var dz: float = gs.deadzone
+	var stick := Vector2(float(pad.rx), float(pad.ry))
+	_read_aim(stick, dz)
+	if focus.active and cancel_pressed:
+		cancel_active_draw(cfg.focus_ease_out)
+	# Nothing opens or fires while he flinches. A shot let go meanwhile leaves as he recovers.
+	if flinch_timer > 0.0:
+		return
+	var full_speed: bool = gs.focus_time_scale >= 1.0
+	match focus.step(gs.active_scheme(), pad, 1.0 / Engine.physics_ticks_per_second, _can_focus(), dz,
+			not stroke_points.is_empty(), 0.0 if full_speed else cfg.focus_max_time):
+		"open":
+			_open_focus(stick, false)
+		"refused":
+			_refuse_focus()
+		"fire":
+			fire_equipped(aim)
+		"finish":
+			_close_focus("finish", cfg.focus_ease_out)
+		"timeout":
+			_close_focus("timeout", cfg.focus_ease_out)
+		"rest":
+			if _read_stroke().get("type", "none") != "none":
+				_close_focus("finish", cfg.focus_ease_out)
+			else:   # a speck is not a stroke: keep drawing
+				stroke_points.clear()
+				_update_draw_preview()
+	if pad.fire_key and not focus.active:
+		fire_equipped(aim)
+	if focus.active and not focus.by_mouse and not focus.stick_waits(stick, dz):
+		_sample_stick(stick, dz)
+
+## A raised guard means defending, so Focus does not open under it.
+func _can_focus() -> bool:
+	return not guard_held and (focus.charged or _get_gs().focus_time_scale >= 1.0)
+
+func _refuse_focus() -> void:
+	_reject_sound()
+	cast_rejected.emit("no_focus")
+
+func _open_focus(stick: Vector2, mouse: bool) -> void:
+	var gs := _get_gs()
+	var slowed: bool = gs.focus_time_scale < 1.0
+	focus.open(stick, gs.deadzone, mouse, cfg.focus_recharge if slowed else 0.0)
+	if mouse:
+		begin_mouse_draw(Vector2.ZERO)
+	is_drawing = true
+	_draw_canceled = false
+	_smoothed_valid = false
+	_stick_active = false
+	if not mouse:
+		stroke_points.clear()
+	var tc := get_node_or_null("/root/TimeControl")
+	if slowed and tc != null:
+		tc.slow(self, gs.focus_time_scale, cfg.focus_ease_in, cfg.focus_max_time + 0.25)
 	var am := _get_audio()
 	if am != null:
-		if str(shape.get("type", "")) == "circle" and am.has_method("play_radial_burst"):
-			am.play_radial_burst()
-		elif am.has_method("play_cast"):
-			am.play_cast(false, bool(shape.get("is_raw", false)))
-	cast_executed.emit(shape, false)
-	return {"cast": true, "shape": shape, "is_fresh": false}
+		am.play_focus_open()
+	_set_anim("Spell_Simple_Enter")
+	_update_draw_preview()
+	focus_started.emit()
+
+func _read_stroke() -> Dictionary:
+	var gs := _get_gs()
+	return GestureClassifierScript.classify(stroke_points, gs.mode, gs.assist, not is_mouse_drawing, cfg)
+
+## Ends Focus and gives time back. Unless it was cancelled, a readable stroke becomes the new shape;
+## anything else leaves the old one in his hand. Never fires.
+func _close_focus(how: String, ease_out: float) -> void:
+	if focus == null or not focus.active:
+		return
+	var result := "cancelled"
+	var shape := {}
+	if how != "cancel":
+		shape = _read_stroke()
+		result = "equipped" if shape.get("type", "none") != "none" else ("empty" if stroke_points.is_empty() else "invalid")
+	var drawn := stroke_points.duplicate()
+	focus.close()
+	is_drawing = false
+	is_mouse_drawing = false
+	_draw_canceled = how == "cancel"
+	stroke_points.clear()
+	var tc := get_node_or_null("/root/TimeControl") if is_inside_tree() else null
+	if tc != null:
+		tc.release(self, ease_out)
+	if result == "equipped":
+		_equip(EquippedShapeScript.from_drawing(shape, drawn, facing))
+	elif how in ["finish", "timeout"]:
+		_reject_sound()
+	_update_draw_preview()
+	focus_ended.emit(how, result, focus.elapsed)
+
+func _equip(shape: RefCounted) -> void:
+	equipped = shape
+	var am := _get_audio()
+	if am != null:
+		am.play_focus_equip()
+	shape_equipped.emit(shape)
+
+## Sends the equipped shape along `toward` (pad space). It stays equipped; Fresh Ink goes with the
+## first shot that really leaves.
+func fire_equipped(toward: Vector2) -> Dictionary:
+	if defeated or flinch_timer > 0.0:
+		return {"cast": false, "reason": "flinch"}
+	var fresh: bool = equipped.fresh_loaded
+	var res := _release_shape(equipped.aimed(toward, facing), fresh, true)
+	if res.cast:
+		equipped.fresh_loaded = false
+	return res
+
+func _read_aim(stick: Vector2, dz: float) -> void:
+	aiming = false
+	aim = Vector2(facing, 0.0)
+	if focus.active:
+		pass
+	elif stick.length() > dz:
+		aim = stick.normalized()
+		aiming = true
+	elif input_override == null and _on_mouse():
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			var off := get_viewport().get_mouse_position() - cam.unproject_position(global_position + Vector3(0.0, 0.70, 0.0))
+			if off.length() > 12.0:
+				aim = off.normalized()
+				aiming = true
+	_show_aim()
+
+func _on_mouse() -> bool:
+	var st := get_node_or_null("/root/SceneTransition")
+	return st != null and str(st.last_input_device) == "keyboard"
+
+func _show_aim() -> void:
+	var on: bool = aiming and not defeated and equipped.type in EquippedShapeScript.AIMED
+	_place_aim_arrow(self, "FocusAim", on, Vector2(aim.x, -aim.y), Vector3(0.0, 0.70, 0.2), 1.15,
+		Color(1.0, 0.84, 0.26) if equipped.fresh_loaded else Color(0.28, 0.95, 1.0))
+
+func _focus_mouse(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed and not focus.active:
+			fire_equipped(aim)
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			if event.pressed and not focus.active and flinch_timer <= 0.0:
+				if _can_focus():
+					_mouse_anchor = event.position
+					_open_focus(Vector2.ZERO, true)
+				else:
+					_refuse_focus()
+			elif not event.pressed and focus.active and focus.by_mouse:
+				_close_focus("finish", cfg.focus_ease_out)
+	elif event is InputEventMouseMotion and focus.active and focus.by_mouse:
+		update_mouse_draw((event.position - _mouse_anchor) / 110.0)
 
 func receive_hit(hit_kind: String, damage: int, attacker: Node = null) -> Dictionary:
 	if defeated:
@@ -452,6 +630,7 @@ func receive_hit(hit_kind: String, damage: int, attacker: Node = null) -> Dictio
 		var gs := _get_gs()
 		if gs:
 			gs.parries_landed += 1
+		focus.refill()
 		parry_landed.emit(global_position if is_inside_tree() else position)
 		var am_p := _get_audio()
 		if am_p != null and am_p.has_method("play_parry"):
@@ -480,6 +659,7 @@ func apply_damage(amount: int) -> void:
 	var gs := _get_gs()
 	var dmg_mult: float = gs.get_damage_taken_mult() if gs != null and gs.has_method("get_damage_taken_mult") else 1.0
 	var scaled_dmg: int = maxi(1, int(round(float(amount) * dmg_mult)))
+	_close_focus("hit", 0.0)
 	hurt_timer = cfg.hurt_invuln
 	flinch_timer = cfg.flinch_time
 	guard_held = false
@@ -513,6 +693,7 @@ func _fall_defeated() -> void:
 	player_defeated.emit()
 
 func apply_pit_fall() -> void:
+	_close_focus("hit", 0.0)
 	hurt_timer = 0.0
 	integrity = clampi(integrity - cfg.pit_damage, 0, 100)
 	integrity_changed.emit(integrity)
@@ -536,6 +717,8 @@ func reset_for_sector(spawn_pos: Vector3) -> void:
 		global_position = target
 	else:
 		position = target
+	_close_focus("cancel", 0.0)
+	focus.refill()
 	safe_ledge_pos = target
 	velocity = Vector3.ZERO
 	defeated = false
@@ -572,6 +755,9 @@ func _physics_process(delta: float) -> void:
 	drop_timer = maxf(0.0, drop_timer - delta)
 
 	if defeated:
+		if aiming:
+			aiming = false
+			_show_aim()
 		_prev_pad = _read_pad()
 		velocity = Vector3(0.0, maxf(-cfg.max_fall_speed, velocity.y - cfg.gravity * delta), 0.0)
 		move_and_slide()
@@ -585,6 +771,8 @@ func _physics_process(delta: float) -> void:
 	var boost_pressed: bool = (pad.boost and not prev.get("boost", false)) or pad.boost_tap
 	var cancel_pressed: bool = (pad.cancel and not prev.get("cancel", false)) or pad.cancel_tap
 
+	if pad.guard and not prev.get("guard", false):
+		_close_focus("guard", 0.0)   # full speed first, then the parry window opens
 	var was_guard := guard_held
 	# A guard pressed mid-boost comes up when the boost ends, unless the Pulse Ring is active.
 	guard_held = bool(pad.guard) and flinch_timer <= 0.0 and (dash_timer <= 0.0 or ring_shield_timer > 0.0)
@@ -625,7 +813,10 @@ func _physics_process(delta: float) -> void:
 				_switch_rule(gs, -1)
 
 	_process_pending_echoes(delta)
-	_handle_draw_input(delta, pad, cancel_pressed)
+	if uses_focus():
+		_handle_focus_input(delta, pad, cancel_pressed)
+	else:
+		_handle_draw_input(delta, pad, cancel_pressed)
 
 	# v0.5 moveDirection(): raw stick when past 0.28, else keyboard (digital).
 	var stick := Vector2(pad.lx, pad.ly)
@@ -764,26 +955,7 @@ func _handle_draw_input(delta: float, pad: Dictionary = {}, cancel_pressed: bool
 		_update_draw_preview()
 	if held and not _draw_canceled:
 		_rt_held_time += delta
-		var s := Vector2(float(pad.get("rx", 0.0)), float(pad.get("ry", 0.0)))
-		var m := s.length()
-		_stick_active = (m > dz * 0.75) if _stick_active else (m > dz)
-		if _stick_active:
-			var r := clampf((m - dz) / maxf(0.05, 1.0 - dz), 0.0, 1.0)
-			var q := s.normalized() * r
-			var assist := _assist_level()
-			var mix := 0.64 if assist == "high" else (0.78 if assist == "mid" else 1.0)
-			if r > 0.09:
-				if not _smoothed_valid or _smoothed_stick.distance_to(q) > 0.95:
-					_smoothed_stick = q
-					_smoothed_valid = true
-				else:
-					_smoothed_stick += (q - _smoothed_stick) * mix
-				if stroke_points.is_empty() or _smoothed_stick.distance_to(stroke_points[stroke_points.size() - 1]) > 0.045:
-					_add_stick_point(_smoothed_stick)
-		else:
-			if not stroke_points.is_empty() and stroke_points[stroke_points.size() - 1].length() > 0.15:
-				_add_stick_point(Vector2.ZERO)
-			_smoothed_valid = false
+		_sample_stick(Vector2(float(pad.get("rx", 0.0)), float(pad.get("ry", 0.0))), dz)
 	if cancel_pressed and _rt_engaged:
 		stroke_points.clear()
 		_draw_canceled = true
@@ -801,6 +973,27 @@ func _handle_draw_input(delta: float, pad: Dictionary = {}, cancel_pressed: bool
 		_smoothed_valid = false
 		stroke_points.clear()
 		_update_draw_preview()
+
+func _sample_stick(s: Vector2, dz: float) -> void:
+	var m := s.length()
+	_stick_active = (m > dz * 0.75) if _stick_active else (m > dz)
+	if _stick_active:
+		var r := clampf((m - dz) / maxf(0.05, 1.0 - dz), 0.0, 1.0)
+		var q := s.normalized() * r
+		var assist := _assist_level()
+		var mix := 0.64 if assist == "high" else (0.78 if assist == "mid" else 1.0)
+		if r > 0.09:
+			if not _smoothed_valid or _smoothed_stick.distance_to(q) > 0.95:
+				_smoothed_stick = q
+				_smoothed_valid = true
+			else:
+				_smoothed_stick += (q - _smoothed_stick) * mix
+			if stroke_points.is_empty() or _smoothed_stick.distance_to(stroke_points[stroke_points.size() - 1]) > 0.045:
+				_add_stick_point(_smoothed_stick)
+	else:
+		if not stroke_points.is_empty() and stroke_points[stroke_points.size() - 1].length() > 0.15:
+			_add_stick_point(Vector2.ZERO)
+		_smoothed_valid = false
 
 func _switch_mode(gs: Node) -> void:
 	var before: String = gs.mode
@@ -864,9 +1057,9 @@ func _update_draw_preview() -> void:
 	var mat := preview.material_override as StandardMaterial3D
 	mat.albedo_color = ribbon_col
 	mat.emission = ribbon_col
-	mat.emission_energy_multiplier = 2.4 if ready_fresh else 1.6
+	mat.emission_energy_multiplier = (2.4 if ready_fresh else 1.6) * (1.5 if focus.active else 1.0)
 	var pts := _preview_points()
-	preview.mesh = _ink_ribbon(pts, 0.075 if ready_fresh else 0.058, 0.115, 0.14)
+	preview.mesh = _ink_ribbon(pts, (0.075 if ready_fresh else 0.058) * (1.25 if focus.active else 1.0), 0.115, 0.14)
 	core.mesh = _ink_ribbon(pts, 0.026, 0.055, 0.16)
 	_update_aim_arrow(preview, shape_info if stype == "raw" else {}, ribbon_col)
 
@@ -881,12 +1074,19 @@ func _update_draw_preview() -> void:
 
 ## Raw only: a small arrow ahead of the ink showing where the shape will fly.
 func _update_aim_arrow(preview: MeshInstance3D, shape: Dictionary, col: Color) -> void:
-	var arrow := preview.get_node_or_null("Aim") as MeshInstance3D
+	var d: Vector2 = shape.get("dir", Vector2.ZERO)
+	if d == Vector2.ZERO:
+		d = Vector2(facing, 0.0)
+	# Just past the ink. In Focus the shape is aimed later, so there is nothing to show yet.
+	_place_aim_arrow(preview, "Aim", not shape.is_empty() and not focus.active, Vector2(d.x, -d.y), Vector3(facing * 0.80, 0.70, 0.2), 0.90, col)
+
+func _place_aim_arrow(parent: Node3D, arrow_name: String, on: bool, out: Vector2, origin: Vector3, reach: float, col: Color) -> void:
+	var arrow := parent.get_node_or_null(arrow_name) as MeshInstance3D
 	if arrow == null:
-		if shape.is_empty():
+		if not on:
 			return
 		arrow = MeshInstance3D.new()
-		arrow.name = "Aim"
+		arrow.name = arrow_name
 		arrow.material_override = _ink_material()
 		var im := ImmediateMesh.new()
 		im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -894,15 +1094,11 @@ func _update_aim_arrow(preview: MeshInstance3D, shape: Dictionary, col: Color) -
 			im.surface_add_vertex(Vector3(v.x, v.y, 0))
 		im.surface_end()
 		arrow.mesh = im
-		preview.add_child(arrow)
-	arrow.visible = not shape.is_empty()
-	if not arrow.visible:
+		parent.add_child(arrow)
+	arrow.visible = on
+	if not on:
 		return
-	var d: Vector2 = shape["dir"]
-	if d == Vector2.ZERO:
-		d = Vector2(facing, 0.0)
-	var out := Vector2(d.x, -d.y)
-	arrow.position = Vector3(facing * 0.80 + out.x * 0.90, 0.70 + out.y * 0.90, 0.2)   # just past the ink
+	arrow.position = origin + Vector3(out.x, out.y, 0.0) * reach
 	arrow.rotation.z = out.angle()
 	(arrow.material_override as StandardMaterial3D).albedo_color = col.lightened(0.45)
 	(arrow.material_override as StandardMaterial3D).emission = col.lightened(0.45)
@@ -986,8 +1182,10 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 	var gs := _get_gs()
 	var active_rule: String = gs.active_rule if gs else "standard"
 	var ricochet := 1 if (gs and gs.ricochet_unlocked and (active_rule == "ricochet" or active_rule == "standard") and stype in ["line", "crescent"]) else 0
-	var use_afterimage: bool = (gs != null and bool(gs.afterimage_unlocked) and active_rule == "afterimage" and is_fresh)
-	var use_split: bool = (gs != null and bool(gs.split_unlocked) and active_rule == "split" and is_fresh)
+	# Classic: Afterimage and Split need Fresh Ink. Focus schemes: every shot, behind a tuning flag.
+	var rules_apply: bool = is_fresh or (uses_focus() and cfg.focus_rules_on_repeats)
+	var use_afterimage: bool = (gs != null and bool(gs.afterimage_unlocked) and active_rule == "afterimage" and rules_apply)
+	var use_split: bool = (gs != null and bool(gs.split_unlocked) and active_rule == "split" and rules_apply)
 
 	# Construct Overdrive (Tyra reward): hold construct_modifier to materialize physical terrain
 	if gs != null and gs.construct_overdrive_unlocked and Input.is_action_pressed("construct_modifier"):
@@ -1010,7 +1208,8 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 		return
 
 	var c := EnergyConstructScript.new()
-	var returning: bool = stype == "crescent" and float(shape.get("turn", 0.0)) < 0.0
+	var returning: bool = shape.get("returning", stype == "crescent" and float(shape.get("turn", 0.0)) < 0.0)
+	var aimed: bool = shape.get("aimed", false)   # Focus schemes: any angle, crescents included
 	var base_dmg := float(cfg.line_damage)
 	match stype:
 		"crescent":
@@ -1039,7 +1238,7 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 		_set_anim("Power_Burst")
 		return
 
-	var d: Vector2 = shape.get("dir", Vector2(facing, 0.0)) if stype in ["line", "raw"] else Vector2(facing, 0.0)
+	var d: Vector2 = shape.get("dir", Vector2(facing, 0.0)) if stype in ["line", "raw"] or aimed else Vector2(facing, 0.0)
 	var accent := Color(0.68, 0.98, 1.0) if is_fresh else Color(0.39, 0.90, 0.96)
 	if use_afterimage:
 		accent = Color(1.0, 0.72, 0.22)
@@ -1054,6 +1253,7 @@ func _spawn_construct(shape: Dictionary, is_fresh: bool) -> void:
 		"damage": final_dmg,
 		"is_fresh": is_fresh,
 		"returning": returning,
+		"preserve_dir_y": aimed,
 		"ricochet_bounces": ricochet,
 		"split_enabled": use_split,
 		"accent_color": accent,
