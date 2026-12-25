@@ -72,6 +72,8 @@ extends Resource
 @export var focus_max_time: float = 0.80
 ## Game seconds until the next Focus. A parry refills it at once.
 @export var focus_recharge: float = 3.0
+## Hold R2 let go this soon (real seconds) with nothing drawn gives the charge back.
+@export var focus_refund_time: float = 0.20
 @export var focus_ease_in: float = 0.05
 @export var focus_ease_out: float = 0.10
 ## Afterimage and Split work on every shot in the Focus schemes, not only on Fresh Ink.

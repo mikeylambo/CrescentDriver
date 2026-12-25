@@ -82,7 +82,7 @@ func _setup() -> Dictionary:
 	if gs != null and gs.draw_scheme != "classic":
 		key = "%s %d%%" % [gs.draw_scheme, roundi(gs.focus_time_scale * 100.0)]
 	return session.setups.get_or_add(key, {"casts": 0, "shapes": {}, "focus_uses": 0, "focus_s": 0.0, "invalid": 0,
-		"unused": 0, "cancelled": 0, "refused": 0, "equipped": 0, "drawn_shots": 0, "hits_in_focus": 0, "drawn_by_arena": {}})
+		"unused": 0, "cancelled": 0, "refused": 0, "equipped": 0, "held_shot": 0, "timed_out": 0, "drawn_shots": 0, "hits_in_focus": 0, "drawn_by_arena": {}})
 
 func _arena_name() -> String:
 	var scene := get_tree().current_scene
@@ -93,6 +93,8 @@ func _on_focus_ended(how: String, result: String, seconds: float) -> void:
 	s.focus_uses += 1
 	s.focus_s = snappedf(s.focus_s + seconds, 0.01)
 	s[{"empty": "unused"}.get(result, result)] += 1
+	if how == "timeout":
+		s.timed_out += 1
 	if how == "hit":
 		s.hits_in_focus += 1
 	if result == "equipped":
@@ -108,9 +110,9 @@ static func _setup_line(key: String, s: Dictionary) -> String:
 		share[k] = "%d%%" % roundi(100.0 * s.shapes[k] / maxf(1.0, s.casts))
 	var line := "%s: casts %d · share by shape %s · drawn by arena %s" % [key, s.casts, JSON.stringify(share), JSON.stringify(s.drawn_by_arena)]
 	if key != "classic":
-		line += "\n   Focus uses %d · average %.2fs · equipped %d · shots per drawn shape %.1f · invalid %d · unused %d · cancelled %d · refused %d · hits during Focus %d" % [
+		line += "\n   Focus uses %d · average %.2fs · equipped %d · shots per drawn shape %.1f · invalid %d · unused %d · cancelled %d · refused %d · hits during Focus %d · held shots %d · ran out of time %d" % [
 			s.focus_uses, s.focus_s / maxf(1.0, s.focus_uses), s.equipped, s.drawn_shots / maxf(1.0, s.equipped),
-			s.invalid, s.unused, s.cancelled, s.refused, s.hits_in_focus]
+			s.invalid, s.unused, s.cancelled, s.refused, s.hits_in_focus, s.get("held_shot", 0), s.get("timed_out", 0)]
 	return line
 
 var _last_hp := -1

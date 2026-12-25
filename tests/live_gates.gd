@@ -734,7 +734,8 @@ func test_focus() -> void:
 			OS.delay_msec(5)
 			await process_frame
 		ok(player.focus.active and is_equal_approx(Engine.time_scale, 0.25), tag + "hit-stop returns to Focus speed (%.2f)" % Engine.time_scale)
-		await _focus_ready(scheme)
+		await _focus_ready(scheme)   # lets go of that empty Focus, which is a shot in focus_hold
+		casts.clear()
 		await _draw_shape(scheme, "crescent")
 		ok(player.equipped.type == "crescent" and player.equipped.fresh_loaded, tag + "the stroke is equipped with Fresh Ink")
 		ok(casts.is_empty() and player.energy == e0, tag + "finishing fires nothing and costs nothing")
@@ -852,6 +853,26 @@ func test_focus() -> void:
 		paused = false
 		await _clear_enemies()
 		player.cast_executed.connect(func(s, f): casts.append([s.type, f]))
+	# Hold R2 let go with nothing drawn is a shot, along the stick. Brief holds give the charge back.
+	for held in [16, 40, 75]:
+		await _focus_ready("focus_hold")
+		casts.clear()
+		var kept_shape = player.equipped
+		await _pad({"rt": 1.0, "rx": -0.7, "ry": -0.7}, held)
+		ok(casts.is_empty() and player.focus.active == (held < 58), "%d frames held: nothing fires while holding" % held)
+		await _pad({"rx": -0.7, "ry": -0.7}, 2)
+		var held_dir: Vector2 = player.last_cast_shape["dir"]
+		ok(casts.size() == 1 and player.equipped == kept_shape and held_dir.dot(Vector2(-0.7, -0.7).normalized()) > 0.99, "%d frames held: letting go fires the old shape where he aims" % held)
+		ok(player.focus.charged == (held == 16), "%d frames held: charge %s" % [held, "kept" if held == 16 else "spent"])
+		await frames(8)
+		_full_speed("%d frames held" % held)
+	for out in ["b", "lt"]:   # Circle and L2 out of an empty Focus still never fire
+		await _focus_ready("focus_hold")
+		casts.clear()
+		await _pad({"rt": 1.0}, 16)
+		await _pad({"rt": 1.0, out: true}, 2)
+		await _pad({}, 4)
+		ok(casts.is_empty(), "leaving an empty Focus with %s fires nothing" % out)
 	# Leaving the scene in the middle of Focus.
 	await _focus_ready("focus_click")
 	await _pad({"rs": true}, 8)
