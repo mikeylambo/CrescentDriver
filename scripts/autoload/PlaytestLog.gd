@@ -79,8 +79,8 @@ func _on_node_added(n: Node) -> void:
 func _setup() -> Dictionary:
 	var gs := get_node_or_null("/root/GameState")
 	var key := "classic"
-	if gs != null and gs.active_scheme() != "classic":
-		key = "%s %d%%" % [gs.active_scheme(), roundi(gs.focus_time_scale * 100.0)]
+	if gs != null and gs.draw_scheme != "classic":
+		key = "%s %d%%" % [gs.draw_scheme, roundi(gs.focus_time_scale * 100.0)]
 	return session.setups.get_or_add(key, {"casts": 0, "shapes": {}, "focus_uses": 0, "focus_s": 0.0, "invalid": 0,
 		"unused": 0, "cancelled": 0, "refused": 0, "equipped": 0, "drawn_shots": 0, "hits_in_focus": 0, "drawn_by_arena": {}})
 

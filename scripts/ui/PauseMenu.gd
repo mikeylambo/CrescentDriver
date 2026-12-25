@@ -450,7 +450,7 @@ func _rebuild_controls() -> void:
 
 func control_rows() -> Array:
 	var gs := get_node_or_null("/root/GameState")
-	if gs == null or gs.active_scheme() == "classic":
+	if gs == null or gs.draw_scheme == "classic":
 		return CONTROL_ROWS
 	var rows := []
 	for row in CONTROL_ROWS:
@@ -463,7 +463,7 @@ func control_rows() -> Array:
 func _on_cycle_scheme() -> void:
 	var gs := get_node_or_null("/root/GameState")
 	if gs != null:
-		var order: Array = gs.DRAW_SCHEMES
+		var order: Array = gs.MENU_SCHEMES
 		gs.draw_scheme = order[(order.find(gs.draw_scheme) + 1) % order.size()]
 		_persist()
 		_sync_from_state()
@@ -532,11 +532,9 @@ func _sync_from_state() -> void:
 		var nm: String = SCHEME_NAMES[gs.draw_scheme]
 		if "%s" in nm:
 			nm = nm % ({"focus_hold": "R2", "focus_click": "R3"} if ps else {"focus_hold": "RT", "focus_click": "RS"})[gs.draw_scheme]
-		if gs.active_scheme() != gs.draw_scheme:
-			nm = "CLASSIC IN TIME ATTACK"
 		_scheme_btn.text = "Drawing   ‹ %s ›" % nm
 		_focus_speed_btn.text = "Focus Speed   ‹ %d%% ›" % roundi(gs.focus_time_scale * 100.0)
-		_focus_speed_btn.disabled = gs.active_scheme() == "classic"
+		_focus_speed_btn.disabled = gs.draw_scheme == "classic"
 	if _sfx_btn != null:
 		_sfx_btn.text = "SFX   ‹ %d%% ›" % int(round(float(gs.sfx_volume) * 100.0))
 	if _music_btn != null:

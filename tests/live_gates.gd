@@ -55,6 +55,8 @@ func _initialize() -> void:
 	gs.active_slot = 3
 	gs.reset_progress_for_new_game()
 	gs.haptics_enabled = false
+	ok(gs.draw_scheme == "focus_hold", "a new player starts on Hold R2")
+	gs.draw_scheme = "classic"   # the parts below test Classic unless they say otherwise
 	# Optional part names after "--" (spawns shards seals effects ghost body defeat kit focus) so parts can run side by side.
 	var only := OS.get_cmdline_user_args()
 	for part in ["spawns", "shards", "seals", "effects", "ghost", "body", "defeat", "kit", "focus"]:
@@ -907,10 +909,22 @@ func test_focus() -> void:
 	ok(not player.focus.charged, "not yet at 2.75 s")
 	await frames(25)
 	ok(player.focus.charged, "charged after 3 s")
-	# Time Attack stays Classic; the Pause rows change and save the options.
-	gs.run_mode = "time_attack"
-	ok(not player.uses_focus(), "Time Attack stays Classic")
-	gs.run_mode = "story"
+	# Time Attack uses the chosen scheme, and its clock slows with the world.
+	await open_stage("sunline", 0, "time_attack")
+	await _clear_enemies()
+	await _focus_ready("focus_hold")
+	await _pad({"rt": 1.0}, 11)
+	await _pad({"rt": 1.0, "rx": 0.9}, 5)
+	var t0: float = stage._run_metrics.elapsed
+	var step0: float = stage._ghost._last_t
+	await _pad({"rt": 1.0, "rx": 0.9}, 20)
+	ok(player.focus.active and absf(stage._run_metrics.elapsed - t0 - 20 * 0.25 / 60.0) < 0.005, "Time Attack: hold R2 opens Focus and the clock runs at Focus speed")
+	ok(is_equal_approx(stage._ghost._last_t - step0, stage._run_metrics.elapsed - t0), "Time Attack: the ghost keeps the same clock")
+	await _pad({}, 10)
+	ok(player.equipped.is_drawn, "Time Attack: the shape is equipped")
+	await open_stage("sunline", 0)
+	await _clear_enemies()
+	# The Pause rows change and save the options.
 	var pm: Node = stage.find_child("PauseMenu", true, false)
 	gs.draw_scheme = "classic"
 	pm.open_menu()
@@ -922,6 +936,14 @@ func test_focus() -> void:
 	gs.focus_time_scale = 0.25
 	sm.load_slot(gs, 3)
 	ok(gs.draw_scheme == "focus_hold" and is_equal_approx(gs.focus_time_scale, 0.5), "both options are saved")
+	pm._scheme_btn.pressed.emit()
+	ok(gs.draw_scheme == "classic", "Pause offers only Hold R2 and Classic")
+	sm.load_slot(gs, 3)
+	ok(gs.draw_scheme == "classic", "a saved choice of Classic is kept")
+	gs.draw_scheme = "focus_click"
+	sm.save_slot(gs, 3)
+	sm.load_slot(gs, 3)
+	ok(gs.draw_scheme == "focus_hold", "a save on Click R3 moves to Hold R2")
 	pm.close_menu()
 	gs.focus_time_scale = 0.25
 	# L1 jumps unless the player gave L1, or jump, another button.

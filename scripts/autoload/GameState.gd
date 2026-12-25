@@ -46,7 +46,10 @@ var mode: String = "hybrid":
 ## classic = draw in real time, release fires. focus_* = time slows to draw, the shape is kept, R2 fires it.
 const DRAW_SCHEMES := ["classic", "focus_hold", "focus_click"]
 const FOCUS_SPEEDS := [0.15, 0.25, 0.50, 1.0]
-var draw_scheme: String = "classic":
+const DEFAULT_SCHEME := "focus_hold"
+## What Pause offers. focus_click lost the first playtest and is kept for the gates only.
+const MENU_SCHEMES := ["focus_hold", "classic"]
+var draw_scheme: String = DEFAULT_SCHEME:
 	set(v):
 		if v in DRAW_SCHEMES:
 			draw_scheme = v
@@ -55,13 +58,9 @@ var focus_time_scale: float = preload("res://data/TuningConfig.tres").focus_time
 		if FOCUS_SPEEDS.any(func(s): return is_equal_approx(s, v)):
 			focus_time_scale = v
 
-## The scheme in force. Time Attack stays Classic so its records and ghosts stay comparable.
-func active_scheme() -> String:
-	return "classic" if run_mode == "time_attack" else draw_scheme
-
 ## Focus schemes add L1 as a second jump button, unless the player gave L1 or jump another job.
 func l1_jumps() -> bool:
-	if active_scheme() == "classic" or custom_padbinds.has("jump"):
+	if draw_scheme == "classic" or custom_padbinds.has("jump"):
 		return false
 	return not PAD_REMAPPABLE.any(func(a): return pad_button_for(a) == JOY_BUTTON_LEFT_SHOULDER)
 

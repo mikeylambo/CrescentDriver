@@ -438,7 +438,7 @@ func quick_cast() -> Dictionary:
 
 func uses_focus() -> bool:
 	var gs := _get_gs()
-	return gs != null and "draw_scheme" in gs and gs.active_scheme() != "classic"
+	return gs != null and "draw_scheme" in gs and gs.draw_scheme != "classic"
 
 func _exit_tree() -> void:
 	_close_focus("cancel", 0.0)
@@ -460,7 +460,7 @@ func _handle_focus_input(delta: float, pad: Dictionary, cancel_pressed: bool) ->
 	if flinch_timer > 0.0:
 		return
 	var full_speed: bool = gs.focus_time_scale >= 1.0
-	match focus.step(gs.active_scheme(), pad, 1.0 / Engine.physics_ticks_per_second, _can_focus(), dz,
+	match focus.step(gs.draw_scheme, pad, 1.0 / Engine.physics_ticks_per_second, _can_focus(), dz,
 			not stroke_points.is_empty(), 0.0 if full_speed else cfg.focus_max_time):
 		"open":
 			_open_focus(stick, false)

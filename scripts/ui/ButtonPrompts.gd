@@ -76,7 +76,7 @@ static func glyphs_for(action: String, dev: String) -> Array[String]:
 		return out
 	if action.begins_with("focus_"):
 		var gs: Node = (Engine.get_main_loop() as SceneTree).root.get_node_or_null("GameState")
-		var click: bool = gs != null and gs.active_scheme() == "focus_click"
+		var click: bool = gs != null and gs.draw_scheme == "focus_click"
 		var r2 := "ps_r2" if dev == "playstation" else "xb_rt"
 		match action:
 			"focus_aim": out.append(pre + "rs_move" if pad else "mouse_move")
@@ -188,7 +188,7 @@ func _complete(id: String) -> void:
 
 func _scheme() -> String:
 	var gs := get_node_or_null("/root/GameState")
-	return gs.active_scheme() if gs != null and "draw_scheme" in gs else "classic"
+	return gs.draw_scheme if gs != null and "draw_scheme" in gs else "classic"
 
 func _lesson(id: String) -> Array:
 	for l in LESSONS:
