@@ -45,6 +45,11 @@ func close() -> void:
 	active = false
 	_press_used = true
 
+## Time ran out with nothing drawn and the trigger still down: letting go is a shot again.
+func shot_on_release() -> void:
+	_press_used = false
+	_refused = true
+
 ## True while the stick is still where it was when Focus opened: that tilt was aiming, not drawing.
 func stick_waits(stick: Vector2, deadzone: float) -> bool:
 	if _gate == Vector2.INF:

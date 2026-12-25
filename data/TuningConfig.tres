@@ -53,6 +53,7 @@ pit_damage = 10
 focus_time_scale = 0.25
 focus_max_time = 0.8
 focus_recharge = 3.0
+focus_refund_time = 0.2
 focus_ease_in = 0.05
 focus_ease_out = 0.1
 focus_rules_on_repeats = true

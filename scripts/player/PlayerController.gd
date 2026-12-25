@@ -22,7 +22,7 @@ signal player_defeated
 signal animation_state_changed(anim_name: String)
 ## Focus schemes only.
 signal focus_started
-signal focus_ended(how: String, result: String, seconds: float)   # result: equipped / invalid / empty / cancelled
+signal focus_ended(how: String, result: String, seconds: float)   # result: equipped / held_shot / invalid / empty / cancelled
 signal shape_equipped(shape: RefCounted)
 
 @export var cfg: Resource = preload("res://data/TuningConfig.tres")
@@ -469,9 +469,12 @@ func _handle_focus_input(delta: float, pad: Dictionary, cancel_pressed: bool) ->
 		"fire":
 			fire_equipped(aim)
 		"finish":
-			_close_focus("finish", cfg.focus_ease_out)
+			if _close_focus("finish", cfg.focus_ease_out) == "held_shot":
+				_read_aim(stick, dz)
+				fire_equipped(aim)
 		"timeout":
-			_close_focus("timeout", cfg.focus_ease_out)
+			if _close_focus("timeout", cfg.focus_ease_out) == "empty" and gs.draw_scheme == "focus_hold":
+				focus.shot_on_release()
 		"rest":
 			if _read_stroke().get("type", "none") != "none":
 				_close_focus("finish", cfg.focus_ease_out)
@@ -518,15 +521,20 @@ func _read_stroke() -> Dictionary:
 	return GestureClassifierScript.classify(stroke_points, gs.mode, gs.assist, not is_mouse_drawing, cfg)
 
 ## Ends Focus and gives time back. Unless it was cancelled, a readable stroke becomes the new shape;
-## anything else leaves the old one in his hand. Never fires.
-func _close_focus(how: String, ease_out: float) -> void:
+## anything else leaves the old one in his hand. Never fires; the result says "held_shot" when hold R2
+## was let go with nothing drawn, which its caller answers with a shot.
+func _close_focus(how: String, ease_out: float) -> String:
 	if focus == null or not focus.active:
-		return
+		return ""
 	var result := "cancelled"
 	var shape := {}
 	if how != "cancel":
 		shape = _read_stroke()
 		result = "equipped" if shape.get("type", "none") != "none" else ("empty" if stroke_points.is_empty() else "invalid")
+		if result == "empty" and how == "finish" and not focus.by_mouse and _get_gs().draw_scheme == "focus_hold":
+			result = "held_shot"
+			if focus.elapsed < cfg.focus_refund_time:   # barely opened: it was meant as a shot
+				focus.refill()
 	var drawn := stroke_points.duplicate()
 	focus.close()
 	is_drawing = false
@@ -538,10 +546,11 @@ func _close_focus(how: String, ease_out: float) -> void:
 		tc.release(self, ease_out)
 	if result == "equipped":
 		_equip(EquippedShapeScript.from_drawing(shape, drawn, facing))
-	elif how in ["finish", "timeout"]:
+	elif result != "held_shot" and how in ["finish", "timeout"]:
 		_reject_sound()
 	_update_draw_preview()
 	focus_ended.emit(how, result, focus.elapsed)
+	return result
 
 func _equip(shape: RefCounted) -> void:
 	equipped = shape
