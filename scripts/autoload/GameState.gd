@@ -46,7 +46,10 @@ var mode: String = "hybrid":
 ## classic = draw in real time, release fires. focus_* = time slows to draw, the shape is kept, R2 fires it.
 const DRAW_SCHEMES := ["classic", "focus_hold", "focus_click"]
 const FOCUS_SPEEDS := [0.15, 0.25, 0.50, 1.0]
-var draw_scheme: String = "classic":
+const DEFAULT_SCHEME := "focus_hold"
+## What Pause offers. focus_click lost the first playtest and is kept for the gates only.
+const MENU_SCHEMES := ["focus_hold", "classic"]
+var draw_scheme: String = DEFAULT_SCHEME:
 	set(v):
 		if v in DRAW_SCHEMES:
 			draw_scheme = v

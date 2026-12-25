@@ -36,6 +36,7 @@ func _initialize() -> void:
 	var only := OS.get_environment("FEEL_ONLY")
 	if only != "":
 		_names = _names.filter(func(n): return n in only.split(","))
+	root.get_node("GameState").set_deferred("draw_scheme", "classic")   # v0.5 parity is Classic's
 	_next.call_deferred()
 
 func _build_world() -> void:

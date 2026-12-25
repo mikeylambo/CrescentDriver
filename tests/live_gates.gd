@@ -55,6 +55,8 @@ func _initialize() -> void:
 	gs.active_slot = 3
 	gs.reset_progress_for_new_game()
 	gs.haptics_enabled = false
+	ok(gs.draw_scheme == "focus_hold", "a new player starts on Hold R2")
+	gs.draw_scheme = "classic"   # the parts below test Classic unless they say otherwise
 	# Optional part names after "--" (spawns shards seals effects ghost body defeat kit focus) so parts can run side by side.
 	var only := OS.get_cmdline_user_args()
 	for part in ["spawns", "shards", "seals", "effects", "ghost", "body", "defeat", "kit", "focus"]:
@@ -922,6 +924,14 @@ func test_focus() -> void:
 	gs.focus_time_scale = 0.25
 	sm.load_slot(gs, 3)
 	ok(gs.draw_scheme == "focus_hold" and is_equal_approx(gs.focus_time_scale, 0.5), "both options are saved")
+	pm._scheme_btn.pressed.emit()
+	ok(gs.draw_scheme == "classic", "Pause offers only Hold R2 and Classic")
+	sm.load_slot(gs, 3)
+	ok(gs.draw_scheme == "classic", "a saved choice of Classic is kept")
+	gs.draw_scheme = "focus_click"
+	sm.save_slot(gs, 3)
+	sm.load_slot(gs, 3)
+	ok(gs.draw_scheme == "focus_hold", "a save on Click R3 moves to Hold R2")
 	pm.close_menu()
 	gs.focus_time_scale = 0.25
 	# L1 jumps unless the player gave L1, or jump, another button.

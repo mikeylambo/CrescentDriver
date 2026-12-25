@@ -463,7 +463,7 @@ func control_rows() -> Array:
 func _on_cycle_scheme() -> void:
 	var gs := get_node_or_null("/root/GameState")
 	if gs != null:
-		var order: Array = gs.DRAW_SCHEMES
+		var order: Array = gs.MENU_SCHEMES
 		gs.draw_scheme = order[(order.find(gs.draw_scheme) + 1) % order.size()]
 		_persist()
 		_sync_from_state()
