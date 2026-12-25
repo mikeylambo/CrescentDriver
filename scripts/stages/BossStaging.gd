@@ -132,6 +132,8 @@ func defeat_at(pos: Vector3, key: String, stage_root: Node3D, dialogue: Node, cl
 	var facing := -1.0
 	var pl := get_tree().get_first_node_in_group("player") as Node3D if is_inside_tree() else null
 	if pl != null:
+		if pl.has_method("cancel_active_draw"):
+			pl.cancel_active_draw()
 		facing = 1.0 if pl.global_position.x >= pos.x else -1.0
 	var jm := get_node_or_null("/root/JuiceManager")
 	if jm != null:
@@ -142,8 +144,9 @@ func defeat_at(pos: Vector3, key: String, stage_root: Node3D, dialogue: Node, cl
 	if is_inside_tree():
 		# Slow-motion beat after the hit-stop releases.
 		_timer(0.18, true).timeout.connect(func():
-			Engine.time_scale = 0.35
-			_timer(0.7, true).timeout.connect(func(): Engine.time_scale = 1.0))
+			var tc := get_node_or_null("/root/TimeControl")
+			if tc != null:
+				tc.slow(self, 0.35, 0.0, 0.7))
 	# The sibling kneels where they fell, then settles to the deck.
 	if stage_root != null and stage_root.is_inside_tree():
 		var holder := Node3D.new()

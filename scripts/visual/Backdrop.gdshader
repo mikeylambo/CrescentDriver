@@ -18,6 +18,7 @@ uniform bool mirror_x = false;
 // strip on both sides; mirroring then meets clean art with clean art.
 uniform float edge_skip = 0.0;
 uniform float calm : hint_range(0.0, 1.0) = 1.0;
+uniform float mute : hint_range(0.0, 1.0) = 0.0; // Focus drawing: step the scenery back
 uniform float layer_calm = 1.0;
 uniform float calm_desat = 0.45;
 uniform float calm_contrast = 0.70;
@@ -68,5 +69,6 @@ void fragment() {
 	g = mix(calm_haze, g, calm_contrast);
 	g *= calm_dim;
 	ALBEDO = mix(c.rgb, g, clamp(calm * layer_calm, 0.0, 1.0));
+	ALBEDO = mix(ALBEDO, vec3(dot(ALBEDO, vec3(0.299, 0.587, 0.114))) * vec3(0.62, 0.68, 0.80), mute);
 	ALPHA = c.a;
 }

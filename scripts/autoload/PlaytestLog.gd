@@ -47,7 +47,7 @@ func _reset(scene_name: String) -> void:
 		"draws": 0, "casts": 0, "fresh_casts": 0, "quick_casts": 0, "cancels": 0,
 		"rejected": {}, "shapes": {}, "likely_misreads": 0, "draw_time_total": 0.0,
 		"boosts": 0, "parries": 0, "guards": 0, "hits_taken": 0, "defeats": 0,
-		"strokes": [],
+		"strokes": [], "setups": {},
 	}
 	_scene_t0 = _now()
 	_frame_ms.clear()
@@ -67,11 +67,51 @@ func _on_node_added(n: Node) -> void:
 		n.cast_executed.connect(_on_cast)
 		n.cast_rejected.connect(_on_rejected)
 		n.boost_started.connect(func(_d): session.boosts += 1)
+		if n.has_signal("focus_ended"):
+			n.focus_ended.connect(_on_focus_ended)
 		n.parry_landed.connect(func(_p): session.parries += 1)
 		n.guard_blocked.connect(func(): session.guards += 1)
 		n.player_defeated.connect(func(): session.defeats += 1)
 		n.integrity_changed.connect(_on_hp)
 		n.tree_exiting.connect(_flush)
+
+## Numbers per drawing setup, so one run that switches schemes in Pause can still be compared.
+func _setup() -> Dictionary:
+	var gs := get_node_or_null("/root/GameState")
+	var key := "classic"
+	if gs != null and gs.active_scheme() != "classic":
+		key = "%s %d%%" % [gs.active_scheme(), roundi(gs.focus_time_scale * 100.0)]
+	return session.setups.get_or_add(key, {"casts": 0, "shapes": {}, "focus_uses": 0, "focus_s": 0.0, "invalid": 0,
+		"unused": 0, "cancelled": 0, "refused": 0, "equipped": 0, "drawn_shots": 0, "hits_in_focus": 0, "drawn_by_arena": {}})
+
+func _arena_name() -> String:
+	var scene := get_tree().current_scene
+	return str(int(scene.current_sector) + 1) if scene != null and "current_sector" in scene else "1"
+
+func _on_focus_ended(how: String, result: String, seconds: float) -> void:
+	var s := _setup()
+	s.focus_uses += 1
+	s.focus_s = snappedf(s.focus_s + seconds, 0.01)
+	s[{"empty": "unused"}.get(result, result)] += 1
+	if how == "hit":
+		s.hits_in_focus += 1
+	if result == "equipped":
+		_count_drawn(s)
+
+func _count_drawn(s: Dictionary) -> void:
+	var a := _arena_name()
+	s.drawn_by_arena[a] = int(s.drawn_by_arena.get(a, 0)) + 1
+
+static func _setup_line(key: String, s: Dictionary) -> String:
+	var share := {}
+	for k in s.shapes:
+		share[k] = "%d%%" % roundi(100.0 * s.shapes[k] / maxf(1.0, s.casts))
+	var line := "%s: casts %d · share by shape %s · drawn by arena %s" % [key, s.casts, JSON.stringify(share), JSON.stringify(s.drawn_by_arena)]
+	if key != "classic":
+		line += "\n   Focus uses %d · average %.2fs · equipped %d · shots per drawn shape %.1f · invalid %d · unused %d · cancelled %d · refused %d · hits during Focus %d" % [
+			s.focus_uses, s.focus_s / maxf(1.0, s.focus_uses), s.equipped, s.drawn_shots / maxf(1.0, s.equipped),
+			s.invalid, s.unused, s.cancelled, s.refused, s.hits_in_focus]
+	return line
 
 var _last_hp := -1
 func _on_hp(hp: int) -> void:
@@ -176,6 +216,13 @@ func _t() -> float:
 func _on_cast(shape: Dictionary, is_fresh: bool) -> void:
 	var kind := str(shape.get("type", "?"))
 	session.casts += 1
+	var setup := _setup()
+	setup.casts += 1
+	setup.shapes[kind] = int(setup.shapes.get(kind, 0)) + 1
+	if bool(_player.uses_focus()):
+		setup.drawn_shots += 1 if _player.equipped.is_drawn else 0
+	elif is_fresh:
+		_count_drawn(setup)
 	if is_fresh and _last_cast_fresh and kind != _last_cast_shape and _now() - _last_cast_t < REDRAW_WINDOW:
 		session.likely_misreads += 1
 	_last_cast_fresh = is_fresh
@@ -197,6 +244,9 @@ func _on_cast(shape: Dictionary, is_fresh: bool) -> void:
 
 func _on_rejected(reason: String) -> void:
 	session.rejected[reason] = int(session.rejected.get(reason, 0)) + 1
+	if reason == "no_focus":
+		_setup().refused += 1
+		return
 	_add_stroke({}, "rejected:" + reason)
 
 ## Keep the stroke itself (normalized, ≤24 pts) so classifier misreads can be replayed offline.
@@ -216,7 +266,7 @@ func _add_stroke(shape: Dictionary, outcome: String) -> void:
 		"aim": roundi(rad_to_deg(atan2(-d.y, d.x)))})   # degrees, 0 right, 90 up
 
 static func summary(s: Dictionary) -> String:
-	return "\n".join([
+	var lines: Array = [
 		"CRESCENT DRIVER PLAYTEST · %s · %s" % [str(s.scene).get_file().get_basename(), s.started],
 		"time %.0fs · device %s" % [s.seconds, s.device],
 		"first cast %.1fs · first Fresh Ink %.1fs" % [s.first_cast_s, s.first_fresh_cast_s],
@@ -224,7 +274,11 @@ static func summary(s: Dictionary) -> String:
 		"rejected %s · shapes %s" % [JSON.stringify(s.rejected), JSON.stringify(s.shapes)],
 		"boosts %d · parries %d · guards %d · hits %d · defeats %d" % [s.boosts, s.parries, s.guards, s.hits_taken, s.defeats],
 		_perf_line(s.get("perf", {})),
-	])
+	]
+	var setups: Dictionary = s.get("setups", {})
+	for key in setups:
+		lines.append(_setup_line(key, setups[key]))
+	return "\n".join(lines)
 
 ## The run in progress. Just after a stage reload (e.g. Replay Stage) there is nothing in it yet, so
 ## the run you just finished is reported instead.

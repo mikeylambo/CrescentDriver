@@ -64,3 +64,15 @@ extends Resource
 @export var return_speed: float = 5.40
 @export var bridge_duration: float = 5.0
 @export var pit_damage: int = 10
+
+@export_group("Focus Drawing (experiment)")
+## Game speed while drawing in Focus. The Pause menu offers 15 / 25 / 50 / 100 %.
+@export var focus_time_scale: float = 0.25
+## Longest Focus, real seconds. None at 100 % speed.
+@export var focus_max_time: float = 0.80
+## Game seconds until the next Focus. A parry refills it at once.
+@export var focus_recharge: float = 3.0
+@export var focus_ease_in: float = 0.05
+@export var focus_ease_out: float = 0.10
+## Afterimage and Split work on every shot in the Focus schemes, not only on Fresh Ink.
+@export var focus_rules_on_repeats: bool = true

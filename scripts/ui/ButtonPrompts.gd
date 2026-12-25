@@ -74,6 +74,17 @@ static func glyphs_for(action: String, dev: String) -> Array[String]:
 	if action == "draw_trigger" and not pad:
 		out.append("mouse_left")
 		return out
+	if action.begins_with("focus_"):
+		var gs: Node = (Engine.get_main_loop() as SceneTree).root.get_node_or_null("GameState")
+		var click: bool = gs != null and gs.active_scheme() == "focus_click"
+		var r2 := "ps_r2" if dev == "playstation" else "xb_rt"
+		match action:
+			"focus_aim": out.append(pre + "rs_move" if pad else "mouse_move")
+			"focus_fire": out.append(r2 if pad else "mouse_left")
+			"focus_draw":
+				out.append((pre + "rs" if click else r2) if pad else "mouse_right")
+				out.append(pre + "rs_move" if pad else "mouse_move")
+		return out
 	if not InputMap.has_action(action):
 		return out
 	for ev in InputMap.action_get_events(action):
@@ -92,6 +103,10 @@ static func glyphs_for(action: String, dev: String) -> Array[String]:
 			break
 	if action == "draw_trigger" and pad:
 		out.append(pre + "rs_move")
+	if action == "jump" and pad:
+		var state: Node = (Engine.get_main_loop() as SceneTree).root.get_node_or_null("GameState")
+		if state != null and state.l1_jumps():
+			out.append("ps_l1" if dev == "playstation" else "xb_lb")
 	return out
 
 func _icon(name: String, pressed: bool) -> Texture2D:
@@ -150,7 +165,11 @@ func _bind_player() -> void:
 	if p.has_signal("boost_started"):
 		p.boost_started.connect(func(_d: Vector2): _boosted_at = _t; _complete("boost"))
 	if p.has_signal("cast_executed"):
-		p.cast_executed.connect(func(_s: Dictionary, _f: bool): _complete("draw"))
+		p.cast_executed.connect(func(_s: Dictionary, _f: bool):
+			if _scheme() == "classic":
+				_complete("draw"))
+	if p.has_signal("shape_equipped"):
+		p.shape_equipped.connect(func(_s): _complete("draw"))
 	if p.has_signal("parry_landed"):
 		p.parry_landed.connect(func(_pos: Vector3): _complete("parry"))
 	if p.has_signal("guard_blocked"):
@@ -167,9 +186,15 @@ func _complete(id: String) -> void:
 		_done_flag = true
 		_press = 0.25
 
+func _scheme() -> String:
+	var gs := get_node_or_null("/root/GameState")
+	return gs.active_scheme() if gs != null and "draw_scheme" in gs else "classic"
+
 func _lesson(id: String) -> Array:
 	for l in LESSONS:
 		if l[0] == id:
+			if id == "draw" and _scheme() != "classic":
+				return ["draw", "CLICK, THEN DRAW A SHAPE" if _scheme() == "focus_click" and device() != "keyboard" else "HOLD & DRAW A SHAPE", "focus_draw"]
 			return l
 	return []
 
@@ -180,7 +205,7 @@ func _input(event: InputEvent) -> void:
 	if act == "move_right":
 		if event.is_action_pressed("move_left") or event.is_action_pressed("move_right"):
 			_press = 0.18
-	elif event.is_action_pressed(act):
+	elif InputMap.has_action(act) and event.is_action_pressed(act):
 		_press = 0.18
 		if _current == "jump":
 			_complete("jump")

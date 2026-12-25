@@ -20,6 +20,7 @@ var _quad: MeshInstance3D = null
 var _mat: ShaderMaterial = null
 var _layers: Array = []   # [{node, mat, follow, x0}]
 var _calm: float = -1.0
+var _mute := 0.0
 var _base_x: float = 0.0
 var preset_id: String = ""
 
@@ -205,6 +206,19 @@ func _apply_calm(snap: bool, delta: float = 0.0) -> void:
 	for l in _layers:
 		(l["mat"] as ShaderMaterial).set_shader_parameter("calm", _calm)
 
+## Focus drawing mutes the scenery only: enemies, shots and platforms keep their full colour.
+func _apply_mute(delta: float) -> void:
+	var p := get_tree().get_first_node_in_group("player")
+	var on: bool = p != null and "focus" in p and p.focus.active
+	var gs := get_node_or_null("/root/GameState")
+	var soft: bool = gs != null and bool(gs.reduce_flashes)   # gentler and slower
+	var was := _mute
+	_mute = move_toward(_mute, (0.3 if soft else 0.6) if on else 0.0, delta / maxf(0.05, Engine.time_scale) * (1.5 if soft else 7.0))
+	if _mute != was:
+		for l in _layers:
+			(l["mat"] as ShaderMaterial).set_shader_parameter("mute", _mute)
+
 func _process(delta: float) -> void:
 	_apply_calm(false, delta)
+	_apply_mute(delta)
 	_layout()

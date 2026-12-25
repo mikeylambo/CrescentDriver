@@ -47,8 +47,13 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	if _hitstop_active:
-		Engine.time_scale = 1.0
-		_hitstop_active = false
+		_set_hitstop(false)
+
+func _set_hitstop(on: bool) -> void:
+	_hitstop_active = on
+	var tc := get_node_or_null("/root/TimeControl")
+	if tc != null:
+		tc.set_hitstop(on)
 
 func _get_gs() -> Node:
 	return get_node_or_null("/root/GameState") if is_inside_tree() else null
@@ -57,8 +62,7 @@ func _process(delta: float) -> void:
 	# 1. Real-time wall-clock hitstop recovery (immune to time_scale & pause)
 	if _hitstop_active:
 		if Time.get_ticks_usec() >= _hitstop_end_usec:
-			Engine.time_scale = 1.0
-			_hitstop_active = false
+			_set_hitstop(false)
 
 	var real_dt := delta / maxf(0.05, Engine.time_scale)
 
@@ -98,8 +102,7 @@ func trigger_hitstop(duration_sec: float) -> void:
 	if target_end > _hitstop_end_usec:
 		_hitstop_end_usec = target_end
 	if is_inside_tree() and not get_tree().paused:
-		Engine.time_scale = 0.06
-		_hitstop_active = true
+		_set_hitstop(true)
 
 func trigger_shake(intensity: float, duration: float = 0.16) -> void:
 	var gs := _get_gs()

@@ -246,6 +246,7 @@ func _on_kanon_defeated() -> void:
 		if sm != null:
 			sm.save_state(gs)
 	if player != null:
+		player.cancel_active_draw()
 		player.set_physics_process(false)
 		player.set_process_unhandled_input(false)
 	if hud != null and hud.has_method("hide_boss"):

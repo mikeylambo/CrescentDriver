@@ -24,6 +24,11 @@ var _ghost_chk: CheckButton = null
 var _controls_box: VBoxContainer = null
 const PromptsScript = preload("res://scripts/ui/ButtonPrompts.gd")
 const CONTROL_ROWS := [["move_right", "Move"], ["jump", "Jump"], ["boost", "Boost (8-way, free)"], ["draw_trigger", "Draw a shape"], ["cancel_draw", "Cancel drawing"], ["guard", "Tap: Parry · Hold: Guard"], ["rule_prev", "Previous rule"], ["rule_next", "Next rule"], ["construct_modifier", "Overdrive"], ["toggle_mode", "Hybrid / Raw mode"]]
+## Rows that replace "Draw a shape" in the Focus schemes.
+const FOCUS_ROWS := [["focus_aim", "Aim"], ["focus_fire", "Fire the equipped shape"], ["focus_draw", "Slow time and draw"], ["cancel_draw", "Cancel, keep old shape"]]
+const SCHEME_NAMES := {"classic": "CLASSIC", "focus_hold": "FOCUS: HOLD %s", "focus_click": "FOCUS: CLICK %s"}
+var _scheme_btn: Button = null
+var _focus_speed_btn: Button = null
 var _inf_energy_chk: CheckButton = null
 var _mode_btn: Button = null
 var _diff_btn: Button = null
@@ -259,6 +264,11 @@ func _build_ui() -> void:
 	_ghost_chk = _chk(opts, "Time Attack Ghost", "show_ghost")
 	_inf_energy_chk = _chk(opts, "Infinite Energy (Assist)", "infinite_energy")
 	_gap(opts)
+	_scheme_btn = _btn(opts, "", _on_cycle_scheme)
+	_scheme_btn.name = "DrawSchemeBtn"
+	_focus_speed_btn = _btn(opts, "", _on_cycle_focus_speed)
+	_focus_speed_btn.name = "FocusSpeedBtn"
+	_gap(opts)
 	_btn(opts, "Controller Test", _open_tester).name = "ControllerTestBtn"
 	var report_btn := _btn(opts, "Copy Playtest Report", func(): pass)
 	report_btn.name = "CopyReportBtn"
@@ -416,7 +426,7 @@ func _rebuild_controls() -> void:
 	for c in _controls_box.get_children():
 		c.queue_free()
 	var dev := PromptsScript.device()
-	for row in CONTROL_ROWS:
+	for row in control_rows():
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 4)
 		var icons := HBoxContainer.new()
@@ -437,6 +447,38 @@ func _rebuild_controls() -> void:
 		lb.text = "  " + str(row[1])
 		hb.add_child(lb)
 		_controls_box.add_child(hb)
+
+func control_rows() -> Array:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null or gs.active_scheme() == "classic":
+		return CONTROL_ROWS
+	var rows := []
+	for row in CONTROL_ROWS:
+		if row[0] == "draw_trigger":
+			rows.append_array(FOCUS_ROWS)
+		elif row[0] != "cancel_draw":
+			rows.append(row)
+	return rows
+
+func _on_cycle_scheme() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs != null:
+		var order: Array = gs.DRAW_SCHEMES
+		gs.draw_scheme = order[(order.find(gs.draw_scheme) + 1) % order.size()]
+		_persist()
+		_sync_from_state()
+
+func _on_cycle_focus_speed() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs != null:
+		var order: Array = gs.FOCUS_SPEEDS
+		var at := 0
+		for i in order.size():
+			if is_equal_approx(order[i], gs.focus_time_scale):
+				at = i
+		gs.focus_time_scale = order[(at + 1) % order.size()]
+		_persist()
+		_sync_from_state()
 
 func _on_replay_prompts() -> void:
 	var gs := get_node_or_null("/root/GameState")
@@ -485,6 +527,16 @@ func _sync_from_state() -> void:
 		_assist_btn.text = "Shape Assist   ‹ %s ›" % str(gs.assist).to_upper()
 	if _deadzone_btn != null:
 		_deadzone_btn.text = "Stick Deadzone   ‹ %.2f ›" % float(gs.deadzone)
+	if _scheme_btn != null:
+		var ps := PromptsScript.device() == "playstation"
+		var nm: String = SCHEME_NAMES[gs.draw_scheme]
+		if "%s" in nm:
+			nm = nm % ({"focus_hold": "R2", "focus_click": "R3"} if ps else {"focus_hold": "RT", "focus_click": "RS"})[gs.draw_scheme]
+		if gs.active_scheme() != gs.draw_scheme:
+			nm = "CLASSIC IN TIME ATTACK"
+		_scheme_btn.text = "Drawing   ‹ %s ›" % nm
+		_focus_speed_btn.text = "Focus Speed   ‹ %d%% ›" % roundi(gs.focus_time_scale * 100.0)
+		_focus_speed_btn.disabled = gs.active_scheme() == "classic"
 	if _sfx_btn != null:
 		_sfx_btn.text = "SFX   ‹ %d%% ›" % int(round(float(gs.sfx_volume) * 100.0))
 	if _music_btn != null:

@@ -10,7 +10,7 @@ const DUCK_DURATION := 0.35
 
 const PITCH_DRIFT := {"victory": 0.0, "dawn": 0.0, "boss_phase": 0.0, "ui_confirm": 0.01, "ui_back": 0.01, "parry": 0.015,
 	"rule_standard": 0.0, "rule_ricochet": 0.0, "rule_afterimage": 0.0, "rule_split": 0.0,
-	"mode_hybrid": 0.0, "mode_raw": 0.0}
+	"mode_hybrid": 0.0, "mode_raw": 0.0, "focus_open": 0.0, "focus_equip": 0.0}
 ## Second note of each rule's switch sound (Hz), rising through a pentatonic scale.
 const RULE_NOTES := {"standard": 783.99, "ricochet": 880.0, "afterimage": 1046.5, "split": 1174.66}
 
@@ -138,6 +138,13 @@ func play_rule_switch(rule: String) -> void:
 func play_mode_switch(mode: String) -> void:
 	play_sfx("mode_" + mode)
 
+func play_focus_open() -> void:
+	play_sfx("focus_open")
+
+func play_focus_equip() -> void:
+	play_sfx("focus_equip")
+	trigger_haptic(0.14, 0.0, 0.05)
+
 func play_draw_start() -> void:
 	play_sfx("draw_start", false)
 
@@ -188,6 +195,9 @@ func _build_sfx_bank() -> void:
 	# Hybrid / Raw: same voice, lower than the rules. Up for Hybrid, down for Raw.
 	_streams["mode_hybrid"] = _synth_arpeggio([392.0, 587.33], 0.055, 0.22)
 	_streams["mode_raw"] = _synth_arpeggio([392.0, 293.66], 0.055, 0.26)
+	# Focus drawing: a soft fall as time slows, a bright click-in when the shape is ready.
+	_streams["focus_open"] = _synth_sweep(620.0, 230.0, 0.20, 0.20, 0.06)
+	_streams["focus_equip"] = _bell([1174.66, 1760.0], 0.22, 0.30, 0.3, 0.5)
 	_streams["ui_deny"] = _layered({"body": [200.0, 170.0], "dur": 0.10, "amp": 0.22, "noise": 0.05, "click": 0.0, "detune": 0.05})
 
 ## One-shot impact voice. Keys: body [f0, f1] pitch drop, dur, amp, noise (mix), noise_hp (hissy
